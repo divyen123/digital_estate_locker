@@ -1,25 +1,95 @@
-import { useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Fingerprint, KeyRound, Lock } from "lucide-react";
-import PlaceholderBanner from "../components/PlaceholderBanner";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { KeyRound, Lock } from "lucide-react";
+import PasswordField from "../components/PasswordField";
+import StatusAlert from "../components/StatusAlert";
+import { useAuth } from "../hooks/useAuth";
+import { extractApiError } from "../services/api";
+import { loginUser } from "../services/authService";
+import { validateEmailInput } from "../utils/validation";
 
 /**
- * Phase 1 Login UI Placeholder.
- * Authentication, Argon2id verification, server-side sessions, and WebAuthn
- * passkeys are intentionally unimplemented in Phase 1.
+ * Login page authenticating via server-side sessions and routing unrecognized
+ * browsers through mandatory second-factor email OTP verification.
  */
 export default function LoginPage() {
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [errorCode, setErrorCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { setAuthenticatedUser } = useAuth();
+
+  const redirectTo = location.state?.from?.pathname || "/dashboard";
+  const statusNotice = location.state?.notice || "";
+
   useEffect(() => {
-    document.title = "Sign In Placeholder | Digital Estate Planner";
+    document.title = "Sign In | Digital Estate Planner";
   }, []);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSubmitError("");
+    setErrorCode("");
+
+    const emailErr = validateEmailInput(form.email);
+    const passwordErr = form.password ? "" : "Password is required.";
+    const nextErrors = {
+      email: emailErr,
+      password: passwordErr,
+    };
+
+    setFieldErrors(nextErrors);
+
+    if (emailErr) {
+      emailRef.current?.focus();
+      return;
+    }
+    if (passwordErr) {
+      passwordRef.current?.focus();
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await loginUser({
+        email: form.email.trim(),
+        password: form.password,
+      });
+
+      if (result?.requiresDeviceVerification) {
+        navigate("/verify-device", {
+          state: { from: redirectTo },
+        });
+        return;
+      }
+
+      if (result?.user) {
+        setAuthenticatedUser(result.user);
+        navigate(redirectTo, { replace: true });
+      }
+    } catch (error) {
+      const parsed = extractApiError(
+        error,
+        "Unable to sign in. Please verify your credentials."
+      );
+      setSubmitError(parsed.message);
+      setErrorCode(parsed.code);
+      if (Object.keys(parsed.fieldErrors).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...parsed.fieldErrors }));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6 px-4 py-12 sm:px-6 sm:py-16">
-      <PlaceholderBanner
-        title="Phase 1 UI Placeholder — Authentication Not Implemented"
-        description="This screen previews the planned sign-in layout. Credential submission, Argon2id verification, server-side sessions, and WebAuthn passkeys will be added in Phase 2."
-      />
-
       <section
         aria-labelledby="login-heading"
         className="estate-card rounded-2xl p-6 sm:p-8"
@@ -35,69 +105,119 @@ export default function LoginPage() {
             Sign In to Digital Estate Planner
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Preview of the multi-layer access screen for vault owners.
+            Protected by Argon2id verification, server-side MongoDB sessions,
+            and new-device OTP checks.
           </p>
         </div>
 
-        <form className="mt-6 space-y-5" onSubmit={(e) => e.preventDefault()}>
+        <div className="mt-5 space-y-4">
+          {statusNotice ? (
+            <StatusAlert variant="success" title="Update" message={statusNotice} />
+          ) : null}
+
+          {submitError ? (
+            <StatusAlert variant="error" title="Sign-In Blocked" message={submitError}>
+              {errorCode === "EMAIL_NOT_VERIFIED" ? (
+                <div className="pt-2">
+                  <Link
+                    to="/verify-email"
+                    className="text-xs font-semibold text-[var(--accent-emerald-bright)] no-underline hover:underline"
+                  >
+                    Resend email verification link
+                  </Link>
+                </div>
+              ) : null}
+            </StatusAlert>
+          ) : null}
+        </div>
+
+        <form
+          className="mt-6 space-y-5"
+          method="POST"
+          noValidate
+          onSubmit={handleSubmit}
+        >
           <div className="space-y-1.5">
             <label
               htmlFor="login-email"
               className="block text-sm font-medium text-[var(--text-primary)]"
             >
-              Email Address
+              Email Address{" "}
+              <span className="text-emerald-400" aria-hidden="true">
+                *
+              </span>
             </label>
             <input
+              ref={emailRef}
               id="login-email"
+              name="email"
               type="email"
               inputMode="email"
               autoComplete="email"
-              disabled
-              placeholder="owner@example.com (disabled in Phase 1)"
-              className="w-full cursor-not-allowed rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-secondary)] opacity-75"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
+              required
+              value={form.email}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, email: e.target.value }));
+                if (fieldErrors.email) {
+                  setFieldErrors((prev) => ({ ...prev, email: "" }));
+                }
+                setSubmitError("");
+              }}
+              aria-invalid={fieldErrors.email ? "true" : undefined}
+              aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+              placeholder="owner@example.com"
+              className="estate-input"
             />
+            {fieldErrors.email ? (
+              <p
+                id="login-email-error"
+                className="text-xs font-medium text-rose-300"
+              >
+                {fieldErrors.email}
+              </p>
+            ) : null}
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="login-password"
-              className="block text-sm font-medium text-[var(--text-primary)]"
+          <PasswordField
+            inputRef={passwordRef}
+            id="login-password"
+            name="password"
+            label="Password"
+            value={form.password}
+            onChange={(e) => {
+              setForm((prev) => ({ ...prev, password: e.target.value }));
+              if (fieldErrors.password) {
+                setFieldErrors((prev) => ({ ...prev, password: "" }));
+              }
+              setSubmitError("");
+            }}
+            autoComplete="current-password"
+            enterKeyHint="done"
+            placeholder="Enter your password"
+            error={fieldErrors.password}
+          />
+
+          <div className="flex justify-end">
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-[var(--accent-emerald-bright)] no-underline hover:underline"
             >
-              Master Password
-            </label>
-            <p id="login-password-hint" className="text-xs text-[var(--text-muted)]">
-              Will be verified with Argon2id and HTTP-only server sessions in Phase 2.
-            </p>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              aria-describedby="login-password-hint"
-              disabled
-              placeholder="Disabled in Phase 1"
-              className="w-full cursor-not-allowed rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-[var(--text-secondary)] opacity-75"
-            />
+              Forgot your password?
+            </Link>
           </div>
 
-          <div className="space-y-3 pt-2">
-            <button
-              type="button"
-              disabled
-              className="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-[var(--accent-emerald)]/50 px-4 py-2.5 text-sm font-semibold text-[var(--accent-emerald-ink)] opacity-70"
-            >
-              <KeyRound className="size-4" aria-hidden="true" />
-              <span>Sign In (Scheduled for Phase 2)</span>
-            </button>
-
-            <button
-              type="button"
-              disabled
-              className="inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text-secondary)] opacity-70"
-            >
-              <Fingerprint className="size-4" aria-hidden="true" />
-              <span>Sign In with Passkey (Scheduled for Phase 2)</span>
-            </button>
-          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-emerald-ink)] transition-colors hover:bg-[#34d399] disabled:cursor-not-allowed disabled:opacity-65"
+          >
+            <KeyRound className="size-4" aria-hidden="true" />
+            <span>{submitting ? "Authenticating..." : "Sign In"}</span>
+          </button>
         </form>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-5 text-sm">
@@ -105,13 +225,13 @@ export default function LoginPage() {
             to="/register"
             className="font-medium text-[var(--accent-emerald-bright)] no-underline hover:underline"
           >
-            Go to Register Placeholder
+            Create an estate account
           </Link>
           <Link
-            to="/dashboard"
+            to="/verify-email"
             className="font-medium text-[var(--text-secondary)] no-underline hover:text-[var(--text-primary)]"
           >
-            View Dashboard Preview
+            Verify email
           </Link>
         </div>
       </section>

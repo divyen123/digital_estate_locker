@@ -1,22 +1,83 @@
 import { Route, Routes } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
+import ActiveSessionsPage from "../pages/ActiveSessionsPage";
 import DashboardPage from "../pages/DashboardPage";
+import ForgotPasswordPage from "../pages/ForgotPasswordPage";
 import LandingPage from "../pages/LandingPage";
 import LoginPage from "../pages/LoginPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import RegisterPage from "../pages/RegisterPage";
+import ResetPasswordPage from "../pages/ResetPasswordPage";
+import SecuritySettingsPage from "../pages/SecuritySettingsPage";
+import TrustedDevicesPage from "../pages/TrustedDevicesPage";
+import VerifyDevicePage from "../pages/VerifyDevicePage";
+import VerifyEmailPage from "../pages/VerifyEmailPage";
+import ProtectedRoute from "./ProtectedRoute";
+import PublicOnlyRoute from "./PublicOnlyRoute";
 
 /**
- * Top-level client route table wrapped in the shared layout shell.
+ * Top-level client route table separating public authentication screens
+ * from session-protected account governance pages.
  */
 export default function AppRoutes() {
   return (
     <MainLayout>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route
+          path="/login"
+          element={
+            <PublicOnlyRoute>
+              <LoginPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <PublicOnlyRoute>
+              <RegisterPage />
+            </PublicOnlyRoute>
+          }
+        />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/verify-device" element={<VerifyDevicePage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/security"
+          element={
+            <ProtectedRoute>
+              <SecuritySettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/security/sessions"
+          element={
+            <ProtectedRoute>
+              <ActiveSessionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/security/devices"
+          element={
+            <ProtectedRoute>
+              <TrustedDevicesPage />
+            </ProtectedRoute>
+          }
+        />
+
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </MainLayout>

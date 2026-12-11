@@ -1,41 +1,45 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
+  CheckCircle2,
   FileKey2,
   KeyRound,
-  ShieldAlert,
+  MonitorSmartphone,
+  Shield,
+  ShieldCheck,
   TimerReset,
   Users,
 } from "lucide-react";
 import ApiHealthCard from "../components/ApiHealthCard";
-import PlaceholderBanner from "../components/PlaceholderBanner";
 import { useApiHealth } from "../hooks/useApiHealth";
+import { useAuth } from "../hooks/useAuth";
+import { formatDateTime } from "../utils/dateFormat";
 
-const WORKSPACE_MODULES = [
+const UPCOMING_ROADMAP_MODULES = [
   {
     title: "Digital Asset Vault",
-    status: "Not Active · Phase 3",
+    status: "Planned · Phase 3",
     detail:
       "Encrypted credential, subscription, and recovery directive storage (AES-256-GCM).",
     icon: FileKey2,
   },
   {
     title: "Trusted Contacts & Quorum",
-    status: "Not Active · Phase 4",
+    status: "Planned · Phase 4",
     detail:
       "Verified contact invitations, role separation, and emergency approval rules.",
     icon: Users,
   },
   {
     title: "Shamir Key Shares",
-    status: "Not Active · Phase 4",
+    status: "Planned · Phase 4",
     detail:
       "Threshold secret splitting across custodians with zero single-point key exposure.",
     icon: KeyRound,
   },
   {
     title: "Dead-Man's Switch",
-    status: "Not Active · Phase 5",
+    status: "Planned · Phase 5",
     detail:
       "Liveness check-in cadence, escalating warnings, grace period, and cooling-off veto.",
     icon: TimerReset,
@@ -43,15 +47,15 @@ const WORKSPACE_MODULES = [
 ];
 
 /**
- * Phase 1 Dashboard UI Placeholder.
- * Displays real backend/database health telemetry alongside structural
- * placeholders for upcoming estate-management modules.
+ * Authenticated workspace dashboard displaying verified account posture,
+ * Phase 2 security controls, live system health, and Phase 3–5 roadmap.
  */
 export default function DashboardPage() {
+  const { user } = useAuth();
   const health = useApiHealth();
 
   useEffect(() => {
-    document.title = "Dashboard Placeholder | Digital Estate Planner";
+    document.title = "Dashboard | Digital Estate Planner";
   }, []);
 
   return (
@@ -59,56 +63,114 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-emerald-bright)]">
-            Workspace Shell
+            Authenticated Workspace
           </p>
           <h1 className="text-3xl font-bold text-[var(--text-primary)]">
-            Digital Estate Dashboard Preview
+            Welcome back, {user?.name || "Estate Owner"}
           </h1>
           <p className="max-w-[60ch] text-sm text-[var(--text-secondary)]">
-            Structural command center placeholder demonstrating layout, live API
-            health checks, and planned estate module boundaries.
+            Your server-side session is active. Manage your sessions, trusted
+            browsers, and account security posture below.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-3">
           <Link
-            to="/login"
-            className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
+            to="/security"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2 text-sm font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-[#34d399]"
           >
-            Sign In Placeholder
+            <Shield className="size-4" aria-hidden="true" />
+            <span>Security Settings</span>
           </Link>
           <Link
-            to="/"
-            className="inline-flex min-h-10 items-center rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--text-primary)]"
+            to="/security/sessions"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
           >
-            Back to Landing Page
+            <MonitorSmartphone className="size-4" aria-hidden="true" />
+            <span>Active Sessions</span>
           </Link>
         </div>
       </div>
 
-      <PlaceholderBanner
-        title="Phase 1 Workspace Preview — No Vault Operations Active"
-        description="Authentication, App Lock PIN, encrypted asset storage, and emergency workflows are unimplemented in Phase 1. Only live backend and MongoDB health telemetry below is active."
-      />
+      {/* Verified Account Summary */}
+      <section
+        aria-labelledby="account-overview-heading"
+        className="estate-card rounded-2xl p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck
+              className="size-5 text-[var(--accent-emerald-bright)]"
+              aria-hidden="true"
+            />
+            <h2
+              id="account-overview-heading"
+              className="text-lg font-semibold text-[var(--text-primary)]"
+            >
+              Account &amp; Authentication Status
+            </h2>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-[var(--accent-emerald-bright)]">
+            <CheckCircle2 className="size-3.5" aria-hidden="true" />
+            <span>Email Verified</span>
+          </span>
+        </div>
+
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Account Holder
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {user?.name}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Email Address
+            </dt>
+            <dd className="mt-1 break-all text-sm font-semibold text-[var(--text-primary)]">
+              {user?.email}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Account Status
+            </dt>
+            <dd className="mt-1 text-sm font-semibold capitalize text-[var(--accent-emerald-bright)]">
+              {user?.accountStatus || "active"}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Member Since
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {formatDateTime(user?.createdAt)}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       <ApiHealthCard health={health} />
 
-      <section aria-labelledby="planned-modules-heading" className="space-y-4">
-        <div className="flex items-center gap-2">
-          <ShieldAlert
-            className="size-5 text-[var(--accent-emerald-bright)]"
-            aria-hidden="true"
-          />
+      <section aria-labelledby="roadmap-modules-heading" className="space-y-4">
+        <div className="space-y-1">
           <h2
-            id="planned-modules-heading"
+            id="roadmap-modules-heading"
             className="text-xl font-semibold text-[var(--text-primary)]"
           >
-            Module Readiness (Future Phases)
+            Upcoming Estate Continuity Modules
           </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Scheduled for Phases 3–5. These modules are intentionally inactive
+            in Phase 2.
+          </p>
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          {WORKSPACE_MODULES.map((item) => {
+          {UPCOMING_ROADMAP_MODULES.map((item) => {
             const Icon = item.icon;
             return (
               <article

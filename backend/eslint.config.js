@@ -11,6 +11,8 @@ export default [
         process: "readonly",
         console: "readonly",
         URL: "readonly",
+        Buffer: "readonly",
+        fetch: "readonly",
         setTimeout: "readonly",
         clearTimeout: "readonly",
       },

@@ -117,6 +117,129 @@
   border-color: rgba(52, 211, 153, 0.42);
 }
 
+/* Form input baseline ensuring >=16px (prevents mobile zoom) and accessible targets */
+.estate-input {
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0.6875rem 0.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: max(1rem, 1em);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.estate-input::placeholder {
+  color: var(--text-muted);
+}
+
+.estate-input:hover:not(:disabled) {
+  border-color: rgba(52, 211, 153, 0.65);
+}
+
+.estate-input[aria-invalid="true"] {
+  border-color: #fb7185;
+}
+
+/* Native <dialog> modal backdrop and scroll containment */
+dialog.estate-dialog {
+  margin: auto;
+  max-inline-size: min(92dvw, 28rem);
+  inline-size: 100%;
+  padding: 1.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+dialog.estate-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.estate-dialog::backdrop {
+  background-color: rgba(4, 8, 16, 0.78);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Container-responsive accessible security tables */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+  border-radius: 1rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+}
+
+.security-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.security-table thead th {
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.875rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.security-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.security-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.security-table tbody th,
+.security-table tbody td {
+  padding: 1rem;
+  vertical-align: middle;
+  font-size: 0.875rem;
+}
+
+@container (width < 660px) {
+  .security-table,
+  .security-table caption,
+  .security-table thead,
+  .security-table tbody,
+  .security-table tr,
+  .security-table th,
+  .security-table td {
+    display: block;
+  }
+
+  .security-table thead {
+    display: none;
+  }
+
+  .security-table tbody tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .security-table tbody th,
+  .security-table tbody td {
+    padding: 0.375rem 0;
+  }
+
+  .security-table tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+}
+
 /* Subtle motion opted in only when reduced motion is not requested */
 .status-pulse {
   opacity: 1;
@@ -155,7 +278,8 @@
 
 /* High contrast / Windows Forced Colors Mode support */
 @media (forced-colors: active) {
-  .estate-card {
+  .estate-card,
+  dialog.estate-dialog {
     border: 1px solid CanvasText;
   }
 

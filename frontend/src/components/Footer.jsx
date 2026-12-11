@@ -1,10 +1,13 @@
 import { Link } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
 
 /**
- * Semantic page footer summarizing platform purpose and Phase 1 scope boundaries.
+ * Semantic page footer summarizing platform purpose and Phase 2 capabilities.
  */
 export default function Footer() {
+  const { isAuthenticated } = useAuth();
+
   return (
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/80">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
@@ -22,9 +25,10 @@ export default function Footer() {
             trusted-contact governance.
           </p>
           <p className="text-xs text-[var(--text-muted)]">
-            Phase 1 Foundation: Architecture, responsive UI placeholders, API
-            health telemetry, and MongoDB connectivity. Authentication and
-            cryptographic workflows are not active yet.
+            Phase 2 Active: Argon2id authentication, email verification,
+            server-side MongoDB sessions, unrecognized-device email OTP, and
+            trusted-device management. Vault encryption, passkeys, App Lock,
+            Shamir shares, and Dead-Man&apos;s Switch belong to upcoming phases.
           </p>
         </div>
 
@@ -35,24 +39,49 @@ export default function Footer() {
           >
             Overview
           </Link>
-          <Link
-            to="/dashboard"
-            className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
-          >
-            Dashboard Preview
-          </Link>
-          <Link
-            to="/login"
-            className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
-          >
-            Sign In Placeholder
-          </Link>
-          <Link
-            to="/register"
-            className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
-          >
-            Register Placeholder
-          </Link>
+          {isAuthenticated ? (
+            <>
+              <Link
+                to="/dashboard"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Dashboard
+              </Link>
+              <Link
+                to="/security"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Security Settings
+              </Link>
+              <Link
+                to="/security/sessions"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Active Sessions
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Create Account
+              </Link>
+              <Link
+                to="/forgot-password"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Reset Password
+              </Link>
+            </>
+          )}
         </nav>
       </div>
     </footer>

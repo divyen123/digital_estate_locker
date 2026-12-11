@@ -1,25 +1,36 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
-import { Menu, ShieldCheck, X } from "lucide-react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
 
-const NAV_ITEMS = [
+const GUEST_NAV_ITEMS = [
   { to: "/", label: "Overview", end: true },
-  { to: "/dashboard", label: "Dashboard Preview" },
   { to: "/login", label: "Sign In" },
-  { to: "/register", label: "Create Estate" },
+  { to: "/register", label: "Create Estate", isCta: true },
+];
+
+const AUTH_NAV_ITEMS = [
+  { to: "/", label: "Overview", end: true },
+  { to: "/dashboard", label: "Dashboard" },
+  { to: "/security", label: "Security", end: true },
+  { to: "/security/sessions", label: "Sessions" },
+  { to: "/security/devices", label: "Devices" },
 ];
 
 /**
- * Primary navigation bar with one semantic navigation list, accessible
- * active-page markers (aria-current="page"), and responsive mobile drawer toggle.
+ * Primary navigation bar adapting between guest and authenticated navigation
+ * trees while keeping one semantic <nav> landmark.
  */
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const toggleButtonRef = useRef(null);
+  const navigate = useNavigate();
+  const { isAuthenticated, logout } = useAuth();
 
   const closeMenu = () => setMobileMenuOpen(false);
+  const navItems = isAuthenticated ? AUTH_NAV_ITEMS : GUEST_NAV_ITEMS;
 
-  // Allow keyboard Escape to close the mobile menu and restore focus to trigger
   useEffect(() => {
     if (!mobileMenuOpen) {
       return undefined;
@@ -35,6 +46,17 @@ export default function Navbar() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await logout();
+      closeMenu();
+      navigate("/login");
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[#070b14]/90 backdrop-blur-md">
@@ -82,34 +104,45 @@ export default function Navbar() {
                 : "hidden md:flex md:flex-row md:items-center md:gap-1.5"
             } list-none m-0`}
           >
-            {NAV_ITEMS.map((item) => {
-              const isRegisterCta = item.to === "/register";
-              return (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    end={item.end}
-                    onClick={closeMenu}
-                    className={({ isActive }) => {
-                      if (isRegisterCta) {
-                        return `inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold no-underline transition-colors md:w-auto ${
-                          isActive
-                            ? "border-2 border-emerald-200 bg-[#34d399] text-[var(--accent-emerald-ink)]"
-                            : "border border-emerald-400/40 bg-[var(--accent-emerald)] text-[var(--accent-emerald-ink)] hover:bg-[#34d399]"
-                        }`;
-                      }
-                      return `inline-flex min-h-11 w-full items-center rounded-lg border px-3.5 py-2 text-sm font-medium no-underline transition-colors md:w-auto ${
+            {navItems.map((item) => (
+              <li key={item.to}>
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  onClick={closeMenu}
+                  className={({ isActive }) => {
+                    if (item.isCta) {
+                      return `inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold no-underline transition-colors md:w-auto ${
                         isActive
-                          ? "border-emerald-400/70 bg-emerald-500/15 text-[var(--accent-emerald-bright)] font-semibold"
-                          : "border-transparent text-[var(--text-secondary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                          ? "border-2 border-emerald-200 bg-[#34d399] text-[var(--accent-emerald-ink)]"
+                          : "border border-emerald-400/40 bg-[var(--accent-emerald)] text-[var(--accent-emerald-ink)] hover:bg-[#34d399]"
                       }`;
-                    }}
-                  >
-                    {item.label}
-                  </NavLink>
-                </li>
-              );
-            })}
+                    }
+                    return `inline-flex min-h-11 w-full items-center rounded-lg border px-3.5 py-2 text-sm font-medium no-underline transition-colors md:w-auto ${
+                      isActive
+                        ? "border-emerald-400/70 bg-emerald-500/15 text-[var(--accent-emerald-bright)] font-semibold"
+                        : "border-transparent text-[var(--text-secondary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                    }`;
+                  }}
+                >
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+
+            {isAuthenticated ? (
+              <li>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={handleLogout}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-rose-400/70 hover:text-rose-200 disabled:opacity-60 md:w-auto"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  <span>{signingOut ? "Signing Out..." : "Sign Out"}</span>
+                </button>
+              </li>
+            ) : null}
           </ul>
         </nav>
       </div>

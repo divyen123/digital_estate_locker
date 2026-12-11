@@ -34,6 +34,14 @@ export const CONTINUITY_SCENARIOS = [
 
 export const FEATURE_PREVIEW_MODULES = [
   {
+    id: "auth-sessions",
+    title: "Account Auth & Device Security",
+    phase: "Active · Phase 2",
+    description:
+      "Argon2id credentials, verified email onboarding, server-side MongoDB sessions, and email OTP protection on new devices.",
+    icon: ShieldAlert,
+  },
+  {
     id: "vault",
     title: "Encrypted Digital Asset Vault",
     phase: "Planned · Phase 3",
@@ -80,14 +88,6 @@ export const FEATURE_PREVIEW_MODULES = [
     description:
       "Dedicated emergency verification workflows with cooling-off timers to recover access without weakening day-to-day security.",
     icon: Smartphone,
-  },
-  {
-    id: "multi-auth",
-    title: "Multi-Layer Authentication",
-    phase: "Planned · Phase 2",
-    description:
-      "Argon2id credentials, server-side sessions, WebAuthn passkeys, and a 6-digit PIN App Lock for active sessions.",
-    icon: ShieldAlert,
   },
   {
     id: "inheritance",

@@ -1,16 +1,21 @@
 import "./config/env.js";
 import http from "node:http";
-import app from "./app.js";
+import MongoStore from "connect-mongo";
+import mongoose from "mongoose";
+import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/db.js";
+import { getSecurityConfig } from "./config/security.js";
+import { ensureSessionIndexes } from "./services/sessionService.js";
 
 const PORT = Number(process.env.PORT) || 5000;
 const NODE_ENV = process.env.NODE_ENV || "development";
 
 let server;
+let sessionStore = null;
 let isShuttingDown = false;
 
 /**
- * Gracefully shuts down the HTTP server and closes the MongoDB connection
+ * Gracefully shuts down the HTTP server, session store, and MongoDB connection
  * on termination signals or fatal runtime errors.
  *
  * @param {string} signal
@@ -26,10 +31,15 @@ async function shutdown(signal, exitCode = 0) {
 
   try {
     if (server) {
+      server.closeIdleConnections?.();
       await new Promise((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
       });
       console.log("[Server] HTTP server closed");
+    }
+
+    if (sessionStore && typeof sessionStore.close === "function") {
+      await sessionStore.close();
     }
 
     await disconnectDatabase();
@@ -41,8 +51,25 @@ async function shutdown(signal, exitCode = 0) {
 }
 
 async function startServer() {
+  const securityConfig = getSecurityConfig();
   const dbStatus = await connectDatabase();
 
+  if (dbStatus.connected) {
+    await ensureSessionIndexes();
+    sessionStore = MongoStore.create({
+      client: mongoose.connection.getClient(),
+      collectionName: "sessions",
+      stringify: false,
+      ttl: Math.floor(securityConfig.sessionMaxAge / 1000),
+      touchAfter: 60,
+    });
+  } else {
+    console.warn(
+      "[Server] Starting without MongoStore; authentication endpoints will return 503 until MongoDB connects."
+    );
+  }
+
+  const app = createApp({ sessionStore });
   server = http.createServer(app);
 
   server.listen(PORT, () => {
