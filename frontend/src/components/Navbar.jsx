@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink } from "react-router-dom";
+import { Menu, ShieldCheck, X } from "lucide-react";
+
+const NAV_ITEMS = [
+  { to: "/", label: "Overview", end: true },
+  { to: "/dashboard", label: "Dashboard Preview" },
+  { to: "/login", label: "Sign In" },
+  { to: "/register", label: "Create Estate" },
+];
+
+/**
+ * Primary navigation bar with one semantic navigation list, accessible
+ * active-page markers (aria-current="page"), and responsive mobile drawer toggle.
+ */
+export default function Navbar() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const toggleButtonRef = useRef(null);
+
+  const closeMenu = () => setMobileMenuOpen(false);
+
+  // Allow keyboard Escape to close the mobile menu and restore focus to trigger
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return undefined;
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+        toggleButtonRef.current?.focus();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileMenuOpen]);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[#070b14]/90 backdrop-blur-md">
+      <a href="#main-content" className="skip-link visually-hidden">
+        Skip to main content
+      </a>
+
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <Link
+          to="/"
+          onClick={closeMenu}
+          className="inline-flex min-h-11 items-center gap-2.5 rounded-lg px-1.5 text-base font-semibold tracking-tight text-[var(--text-primary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+        >
+          <span className="flex size-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
+            <ShieldCheck className="size-5" aria-hidden="true" />
+          </span>
+          <span>
+            Digital Estate{" "}
+            <span className="text-[var(--accent-emerald-bright)]">Planner</span>
+          </span>
+        </Link>
+
+        <nav aria-label="Primary" className="flex items-center">
+          <button
+            ref={toggleButtonRef}
+            type="button"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-emerald-400/70 md:hidden"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="primary-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? (
+              <X className="size-5" aria-hidden="true" />
+            ) : (
+              <Menu className="size-5" aria-hidden="true" />
+            )}
+            <span>Menu</span>
+          </button>
+
+          <ul
+            id="primary-navigation"
+            className={`${
+              mobileMenuOpen
+                ? "absolute inset-x-4 top-[calc(100%+0.5rem)] flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-2xl md:static md:flex-row md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+                : "hidden md:flex md:flex-row md:items-center md:gap-1.5"
+            } list-none m-0`}
+          >
+            {NAV_ITEMS.map((item) => {
+              const isRegisterCta = item.to === "/register";
+              return (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    onClick={closeMenu}
+                    className={({ isActive }) => {
+                      if (isRegisterCta) {
+                        return `inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold no-underline transition-colors md:w-auto ${
+                          isActive
+                            ? "border-2 border-emerald-200 bg-[#34d399] text-[var(--accent-emerald-ink)]"
+                            : "border border-emerald-400/40 bg-[var(--accent-emerald)] text-[var(--accent-emerald-ink)] hover:bg-[#34d399]"
+                        }`;
+                      }
+                      return `inline-flex min-h-11 w-full items-center rounded-lg border px-3.5 py-2 text-sm font-medium no-underline transition-colors md:w-auto ${
+                        isActive
+                          ? "border-emerald-400/70 bg-emerald-500/15 text-[var(--accent-emerald-bright)] font-semibold"
+                          : "border-transparent text-[var(--text-secondary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                      }`;
+                    }}
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      </div>
+    </header>
+  );
+}

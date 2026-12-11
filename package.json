@@ -1,0 +1,17 @@
+{
+  "name": "digital-estate-planner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Digital Estate Planner — Secure digital asset continuity and emergency access platform (Phase 1 Foundation).",
+  "scripts": {
+    "dev": "concurrently --names \"FRONTEND,BACKEND\" --prefix-colors \"emerald,cyan\" \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build",
+    "lint": "npm --prefix frontend run lint && npm --prefix backend run lint",
+    "install:all": "npm install && npm --prefix frontend install && npm --prefix backend install"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

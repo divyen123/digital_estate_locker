@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  --bg-canvas: #070b14;
+  --bg-surface: #0d1422;
+  --bg-card: #111a2b;
+  --bg-card-hover: #152136;
+
+  --border-subtle: #25344d;
+  --border-control: #5b7396;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #a8b8cf;
+  --text-muted: #8b9db8;
+
+  --accent-emerald: #10b981;
+  --accent-emerald-bright: #34d399;
+  --accent-emerald-ink: #04150f;
+
+  --scrollbar-track: #090e1a;
+  --scrollbar-thumb: #3c5170;
+
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    margin: 0;
+    min-block-size: 100dvh;
+    background-color: var(--bg-canvas);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(16, 185, 129, 0.12), transparent),
+      radial-gradient(ellipse 60% 45% at 90% 10%, rgba(14, 165, 233, 0.06), transparent);
+    color: var(--text-primary);
+    line-height: 1.55;
+    text-align: start;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-emerald-bright);
+    outline-offset: 3px;
+  }
+}
+
+/* Visually hidden helper for screen-reader labels and skip links */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  inline-size: 1px !important;
+  block-size: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 60;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--accent-emerald-bright);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Fluid hero heading clamped for 200% zoom accessibility (max/min <= 2.5) */
+.hero-headline {
+  font-size: clamp(2.125rem, 1.35rem + 2.75vw, 3.625rem);
+  line-height: 1.12;
+}
+
+/* Surface styling for security cards */
+.estate-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.estate-card:hover {
+  background-color: var(--bg-card-hover);
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+/* Subtle motion opted in only when reduced motion is not requested */
+.status-pulse {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .status-pulse {
+    animation: subtle-pulse 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes subtle-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Scrollbar fallback for browsers lacking scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+}
+
+/* High contrast / Windows Forced Colors Mode support */
+@media (forced-colors: active) {
+  .estate-card {
+    border: 1px solid CanvasText;
+  }
+
+  [aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
