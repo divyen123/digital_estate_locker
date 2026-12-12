@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/db.js";
 import { getSecurityConfig } from "./config/security.js";
+import { startDeadMansSwitchScheduler } from "./jobs/deadMansSwitchScheduler.js";
 import { ensureSessionIndexes } from "./services/sessionService.js";
 
 const PORT = Number(process.env.PORT) || 5000;
@@ -12,6 +13,7 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 
 let server;
 let sessionStore = null;
+let deadMansSwitchScheduler = null;
 let isShuttingDown = false;
 
 /**
@@ -30,6 +32,11 @@ async function shutdown(signal, exitCode = 0) {
   console.log(`\n[Server] Received ${signal}. Starting graceful shutdown...`);
 
   try {
+    if (deadMansSwitchScheduler) {
+      deadMansSwitchScheduler.stop();
+      deadMansSwitchScheduler = null;
+    }
+
     if (server) {
       server.closeIdleConnections?.();
       await new Promise((resolve, reject) => {
@@ -62,6 +69,9 @@ async function startServer() {
       stringify: false,
       ttl: Math.floor(securityConfig.sessionMaxAge / 1000),
       touchAfter: 60,
+    });
+    deadMansSwitchScheduler = startDeadMansSwitchScheduler({
+      intervalMs: securityConfig.deadMansSwitchPollIntervalMs,
     });
   } else {
     console.warn(

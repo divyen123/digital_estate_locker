@@ -8,6 +8,9 @@ import AssetDetailPage from "../pages/AssetDetailPage";
 import AssetFormPage from "../pages/AssetFormPage";
 import ContactDetailPage from "../pages/ContactDetailPage";
 import DashboardPage from "../pages/DashboardPage";
+import DeadMansSwitchPage from "../pages/DeadMansSwitchPage";
+import EmergencyReviewDetailPage from "../pages/EmergencyReviewDetailPage";
+import EmergencyReviewsPage from "../pages/EmergencyReviewsPage";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
 import InvitationResponsePage from "../pages/InvitationResponsePage";
 import InviteContactPage from "../pages/InviteContactPage";
@@ -242,6 +245,37 @@ export default function AppRoutes() {
                 <VaultAccessGate>
                   <RecoverySharingPage />
                 </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/dead-mans-switch"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <DeadMansSwitchPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/emergency-review"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <EmergencyReviewsPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/emergency-review/:reviewId"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <EmergencyReviewDetailPage />
               </AppLockGate>
             </ProtectedRoute>
           }

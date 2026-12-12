@@ -470,6 +470,8 @@ export function createTrustedContactController({ securityConfig }) {
           relationship: consumed.relationship || "",
           personalNote: consumed.personalNote || "",
           role: consumed.assignedRole,
+          receiveEmergencyNotifications:
+            consumed.assignedRole === "emergency_contact",
           status: "active",
           verifiedAt: now,
         }));
@@ -725,6 +727,8 @@ export function createTrustedContactController({ securityConfig }) {
       const previousRole = contact.role;
       const roleChanged =
         req.body.role !== undefined && req.body.role !== previousRole;
+      const emergencyPrefChanged =
+        req.body.receiveEmergencyNotifications !== undefined;
 
       if (req.body.displayName !== undefined) {
         contact.displayName = req.body.displayName.trim();
@@ -738,6 +742,14 @@ export function createTrustedContactController({ securityConfig }) {
       if (roleChanged) {
         contact.role = req.body.role;
         contact.roleUpdatedAt = new Date();
+        if (!emergencyPrefChanged) {
+          contact.receiveEmergencyNotifications =
+            req.body.role === "emergency_contact";
+        }
+      }
+      if (emergencyPrefChanged) {
+        contact.receiveEmergencyNotifications =
+          req.body.receiveEmergencyNotifications;
       }
 
       await contact.save();
@@ -889,6 +901,12 @@ export function createTrustedContactController({ securityConfig }) {
           ownerName: owner.name || "Estate Owner",
           ownerEmail: owner.email || "",
           role: link.role,
+          receiveEmergencyNotifications: Boolean(
+            link.receiveEmergencyNotifications === null ||
+              link.receiveEmergencyNotifications === undefined
+              ? link.role === "emergency_contact"
+              : link.receiveEmergencyNotifications
+          ),
           relationship: link.relationship,
           verifiedAt: link.verifiedAt,
           shareAssignment: hasEligibleShare

@@ -76,9 +76,9 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "dead-mans-switch",
     title: "Dead-Man's Switch",
-    phase: "Planned · Future Phase",
+    phase: "Active · Phase 6",
     description:
-      "Scheduled liveness check-ins paired with multi-stage reminders, grace windows, and owner veto protections.",
+      "Scheduled liveness check-ins with configurable grace periods, missed check-in detection, and owner cancellation vetoes without automatic key release.",
     icon: TimerReset,
   },
   {

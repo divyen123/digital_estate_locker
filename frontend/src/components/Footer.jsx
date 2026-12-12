@@ -25,10 +25,11 @@ export default function Footer() {
             trusted-contact governance.
           </p>
           <p className="text-xs text-[var(--text-muted)]">
-            Phase 5 Active: Argon2id authentication, server-side MongoDB
+            Phase 6 Active: Argon2id authentication, server-side MongoDB
             sessions, WebAuthn passkeys &amp; 6-digit PIN App Lock, client-side
-            AES-256-GCM Digital Asset Vault, and Trusted Contacts with Shamir&apos;s
-            Secret Sharing. Dead-Man&apos;s Switch belongs to upcoming phases.
+            AES-256-GCM Digital Asset Vault, Trusted Contacts with Shamir&apos;s
+            Secret Sharing, and Dead-Man&apos;s Switch check-ins with controlled
+            emergency reviews. Automated key release remains future-phase.
           </p>
         </div>
 
@@ -64,6 +65,18 @@ export default function Footer() {
                 className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
               >
                 Key Sharing
+              </Link>
+              <Link
+                to="/dead-mans-switch"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Dead-Man&apos;s Switch
+              </Link>
+              <Link
+                to="/emergency-review"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Emergency Reviews
               </Link>
               <Link
                 to="/security"

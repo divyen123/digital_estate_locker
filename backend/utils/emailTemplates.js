@@ -203,3 +203,193 @@ export function buildInvitationDecisionEmail({
     ),
   };
 }
+
+export function buildUpcomingCheckInEmail({
+  ownerName,
+  dueAtIso,
+  daysBefore,
+  checkInUrl,
+}) {
+  const safeName = escapeHtml(ownerName);
+  const safeDue = escapeHtml(dueAtIso);
+  const safeUrl = escapeHtml(checkInUrl);
+  const timingCopy =
+    daysBefore === 0
+      ? "today"
+      : daysBefore === 1
+        ? "in 1 day"
+        : `in ${daysBefore} days`;
+
+  return {
+    subject: `Dead-Man's Switch check-in due ${timingCopy} — Digital Estate Planner`,
+    text: `Hello ${ownerName},\n\nYour scheduled Digital Estate Planner safety check-in is due ${timingCopy} (${dueAtIso} UTC).\n\nConfirm your status here:\n${checkInUrl}\n\nNo vault data or key shares are included in this reminder.`,
+    html: wrapEmailLayout(
+      "Scheduled Safety Check-In Reminder",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeName}, your scheduled Digital Estate Planner Dead-Man&apos;s Switch check-in is due <strong>${escapeHtml(timingCopy)}</strong> (<strong>${safeDue} UTC</strong>).
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            I&apos;m Safe &ndash; Check In Now
+          </a>
+        </p>
+        <p style="margin:0; font-size:12px; color:#8b9db8;">
+          If a scheduled check-in passes without response, your configured grace period starts before any emergency review notifications are sent.
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildMissedCheckInEmail({
+  ownerName,
+  missedAtIso,
+  graceEndsAtIso,
+  gracePeriodDays,
+  checkInUrl,
+}) {
+  const safeName = escapeHtml(ownerName);
+  const safeUrl = escapeHtml(checkInUrl);
+
+  return {
+    subject:
+      "Action needed: Missed safety check-in (Grace period active) — Digital Estate Planner",
+    text: `Hello ${ownerName},\n\nYour scheduled Dead-Man's Switch check-in (${missedAtIso} UTC) was missed. Your ${gracePeriodDays}-day grace period is now active until ${graceEndsAtIso} UTC.\n\nConfirm your status or cancel anytime:\n${checkInUrl}`,
+    html: wrapEmailLayout(
+      "Missed Check-In — Grace Period Active",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeName}, your scheduled safety check-in at <strong>${escapeHtml(missedAtIso)} UTC</strong> was not completed. Your <strong>${gracePeriodDays}-day</strong> grace period is active until <strong>${escapeHtml(graceEndsAtIso)} UTC</strong>.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Confirm I&apos;m Safe &amp; Reset Schedule
+          </a>
+        </p>
+        <p style="margin:0; font-size:12px; color:#8b9db8;">
+          No vault secrets or Shamir shares are released during a missed check-in or grace period.
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildGracePeriodReminderEmail({
+  ownerName,
+  graceEndsAtIso,
+  checkInUrl,
+}) {
+  const safeName = escapeHtml(ownerName);
+  const safeUrl = escapeHtml(checkInUrl);
+
+  return {
+    subject:
+      "Grace period reminder: Confirm your Digital Estate status — Digital Estate Planner",
+    text: `Hello ${ownerName},\n\nYour Dead-Man's Switch grace period remains active and expires at ${graceEndsAtIso} UTC. Sign in to check in or cancel before emergency-review notifications are sent:\n${checkInUrl}`,
+    html: wrapEmailLayout(
+      "Grace Period Check-In Reminder",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeName}, your grace period expires at <strong>${escapeHtml(graceEndsAtIso)} UTC</strong>. Check in now or cancel to keep emergency review inactive.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Check In Now
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildOwnerEmergencyReviewEmail({
+  ownerName,
+  initiatedAtIso,
+  notifiedCount,
+  reviewUrl,
+}) {
+  const safeName = escapeHtml(ownerName);
+  const safeUrl = escapeHtml(reviewUrl);
+
+  return {
+    subject:
+      "Emergency review initiated — Digital Estate Planner (Cancel anytime)",
+    text: `Hello ${ownerName},\n\nYour Dead-Man's Switch grace period expired at ${initiatedAtIso} UTC and an emergency review has been initiated (${notifiedCount} eligible trusted contact(s) notified).\n\nYour vault remains sealed and no keys or shares were released. Sign in to cancel immediately:\n${reviewUrl}`,
+    html: wrapEmailLayout(
+      "Emergency Review Initiated",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeName}, your grace period expired without a check-in at <strong>${escapeHtml(initiatedAtIso)} UTC</strong>. An emergency review case is now active (${notifiedCount} eligible contact(s) notified).
+        </p>
+        <p style="margin:0 0 14px; font-size:13px; color:#8b9db8;">
+          Your encrypted vault, Vault Master Key, and Shamir shares remain sealed and unreleased. Sign in to confirm your status and cancel this review immediately.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Review &amp; Cancel Emergency Process
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildContactEmergencyReviewEmail({
+  contactName,
+  ownerName,
+  initiatedAtIso,
+  reviewUrl,
+}) {
+  const safeContact = escapeHtml(contactName);
+  const safeOwner = escapeHtml(ownerName);
+  const safeUrl = escapeHtml(reviewUrl);
+
+  return {
+    subject: `Emergency review notification for ${ownerName} — Digital Estate Planner`,
+    text: `Hello ${contactName},\n\n${ownerName}'s scheduled Digital Estate Planner Dead-Man's Switch check-in and grace period expired without response (${initiatedAtIso} UTC), initiating an emergency review.\n\nImportant: This notification does NOT grant access to vault assets, credentials, documents, or Shamir key shares.\n\nSign in with your verified account to view instructions and acknowledge:\n${reviewUrl}`,
+    html: wrapEmailLayout(
+      "Trusted Contact Emergency Review Notice",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeContact}, <strong>${safeOwner}</strong> missed a scheduled Digital Estate Planner check-in and did not confirm during the grace period (${escapeHtml(initiatedAtIso)} UTC). You are designated to receive this emergency review alert.
+        </p>
+        <div style="background:#0d1422; border:1px solid #25344d; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:13px; color:#a8b8cf;">
+          This notice grants <strong>no access</strong> to encrypted vault assets, passwords, documents, or Shamir key shares.
+        </div>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Sign In to Acknowledge Emergency Review
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildContactReviewCancelledEmail({
+  contactName,
+  ownerName,
+  cancelledAtIso,
+  reviewUrl,
+}) {
+  const safeContact = escapeHtml(contactName);
+  const safeOwner = escapeHtml(ownerName);
+  const safeUrl = escapeHtml(reviewUrl);
+
+  return {
+    subject: `Emergency review cancelled by ${ownerName} — Digital Estate Planner`,
+    text: `Hello ${contactName},\n\n${ownerName} has confirmed their status and cancelled the active Digital Estate Planner emergency review (${cancelledAtIso} UTC). No further action is required.\n\nStatus link:\n${reviewUrl}`,
+    html: wrapEmailLayout(
+      "Emergency Review Cancelled by Owner",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeContact}, <strong>${safeOwner}</strong> confirmed their safety status and cancelled the emergency review on <strong>${escapeHtml(cancelledAtIso)} UTC</strong>. No further action is required.
+        </p>
+        <p style="margin:0; font-size:12px; color:#8b9db8;">
+          View status history: <a href="${safeUrl}" style="color:#34d399;">${safeUrl}</a>
+        </p>
+      `
+    ),
+  };
+}

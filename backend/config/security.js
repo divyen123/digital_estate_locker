@@ -32,6 +32,16 @@ export const RECOVERY_DEFAULT_PARTICIPANTS = 5;
 export const RECOVERY_MIN_THRESHOLD = 2;
 export const RECOVERY_MAX_PARTICIPANTS = 12;
 
+// Phase 6 Dead-Man's Switch & Periodic Check-In policies
+export const DEAD_MANS_SWITCH_INTERVALS_DAYS = [7, 14, 30, 60, 90];
+export const DEAD_MANS_SWITCH_GRACE_PERIODS_DAYS = [7, 14, 30];
+export const DEAD_MANS_SWITCH_REMINDER_OPTIONS_DAYS = [7, 3, 1, 0];
+export const DEAD_MANS_SWITCH_DEFAULT_INTERVAL_DAYS = 30;
+export const DEAD_MANS_SWITCH_DEFAULT_GRACE_DAYS = 14;
+export const DEAD_MANS_SWITCH_DEFAULT_REMINDERS_DAYS = [3, 1, 0];
+export const DEAD_MANS_SWITCH_GRACE_CADENCE_OPTIONS_DAYS = [0, 1, 3, 7];
+export const DEAD_MANS_SWITCH_DEFAULT_POLL_MS = 60 * 1000; // 60 seconds
+
 /**
  * Resolves the session secret strictly from environment variables in production.
  * In development only, generates an ephemeral per-process CSPRNG secret if unset.
@@ -201,6 +211,14 @@ export function getSecurityConfig() {
       ? parsedInviteTtl
       : DEFAULT_CONTACT_INVITATION_TTL_MS;
 
+  const parsedPollMs = Number(process.env.DEAD_MANS_SWITCH_POLL_INTERVAL_MS);
+  const deadMansSwitchPollIntervalMs =
+    Number.isFinite(parsedPollMs) &&
+    parsedPollMs >= 5000 &&
+    parsedPollMs <= 3600000
+      ? parsedPollMs
+      : DEAD_MANS_SWITCH_DEFAULT_POLL_MS;
+
   return {
     isProduction,
     sessionSecret: getSessionSecret(),
@@ -208,6 +226,7 @@ export function getSecurityConfig() {
     deviceTrustMaxAge,
     appLockDefaultInactivityMs,
     contactInvitationTtlMs,
+    deadMansSwitchPollIntervalMs,
     webauthn: getWebAuthnConfig(),
     vault: getVaultConfig(),
     cookieNames: {

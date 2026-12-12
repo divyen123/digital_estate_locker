@@ -52,6 +52,10 @@ const trustedContactSchema = new mongoose.Schema(
       required: true,
       default: "trusted_contact",
     },
+    receiveEmergencyNotifications: {
+      type: Boolean,
+      default: null,
+    },
     status: {
       type: String,
       enum: ["active", "removed"],
@@ -99,6 +103,12 @@ trustedContactSchema.methods.toSafeObject = function toSafeObject() {
     relationship: this.relationship || "",
     personalNote: this.personalNote || "",
     role: this.role,
+    receiveEmergencyNotifications: Boolean(
+      this.receiveEmergencyNotifications === null ||
+        this.receiveEmergencyNotifications === undefined
+        ? this.role === "emergency_contact"
+        : this.receiveEmergencyNotifications
+    ),
     status: this.status,
     verifiedAt: this.verifiedAt,
     roleUpdatedAt: this.roleUpdatedAt,

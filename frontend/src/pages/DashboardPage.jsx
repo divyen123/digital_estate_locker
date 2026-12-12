@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import ApiHealthCard from "../components/ApiHealthCard";
+import DeadMansSwitchDashboardCard from "../components/DeadMansSwitchDashboardCard";
 import StatusAlert from "../components/StatusAlert";
 import { useApiHealth } from "../hooks/useApiHealth";
 import { useAppLock } from "../hooks/useAppLock";
@@ -24,10 +25,10 @@ import { formatDateTime } from "../utils/dateFormat";
 
 const UPCOMING_ROADMAP_MODULES = [
   {
-    title: "Dead-Man's Switch",
+    title: "Controlled Emergency Key Reconstruction & Release",
     status: "Planned · Future Phase",
     detail:
-      "Liveness check-in cadence, escalating warnings, grace period, and cooling-off veto.",
+      "Multi-party quorum approval, cooling-off verification, and authorized threshold reconstruction & selective asset release.",
     icon: TimerReset,
   },
 ];
@@ -116,6 +117,13 @@ export default function DashboardPage() {
           >
             <Shield className="size-4" aria-hidden="true" />
             <span>Security Settings</span>
+          </Link>
+          <Link
+            to="/dead-mans-switch"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
+          >
+            <TimerReset className="size-4" aria-hidden="true" />
+            <span>Check-In Switch</span>
           </Link>
           <Link
             to="/security/sessions"
@@ -400,6 +408,9 @@ export default function DashboardPage() {
         </p>
       </section>
 
+      {/* Phase 6 Dead-Man's Switch Check-In Posture */}
+      <DeadMansSwitchDashboardCard />
+
       <section aria-labelledby="roadmap-modules-heading" className="space-y-4">
         <div className="space-y-1">
           <h2
@@ -409,8 +420,8 @@ export default function DashboardPage() {
             Upcoming Estate Continuity Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Scheduled for future phases. Dead-Man&apos;s Switch check-ins and
-            automated inheritance release remain intentionally inactive during Phase 5.
+            Scheduled for future phases. Automatic Shamir key reconstruction and
+            live inheritance transfer remain intentionally inactive during Phase 6.
           </p>
         </div>
 

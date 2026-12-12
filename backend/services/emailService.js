@@ -2,11 +2,17 @@ import nodemailer from "nodemailer";
 import { getPrimaryFrontendUrl } from "../config/security.js";
 import { AppError } from "../utils/AppError.js";
 import {
+  buildContactEmergencyReviewEmail,
+  buildContactReviewCancelledEmail,
   buildDeviceOtpEmail,
+  buildGracePeriodReminderEmail,
   buildInvitationDecisionEmail,
+  buildMissedCheckInEmail,
+  buildOwnerEmergencyReviewEmail,
   buildPasswordChangedEmail,
   buildPasswordResetEmail,
   buildTrustedContactInvitationEmail,
+  buildUpcomingCheckInEmail,
   buildVerificationEmail,
 } from "../utils/emailTemplates.js";
 
@@ -184,6 +190,112 @@ export async function sendInvitationDecisionNotification({
     contactName,
     decision,
     role,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendUpcomingCheckInReminderEmail({
+  to,
+  ownerName,
+  dueAt,
+  daysBefore,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const checkInUrl = `${frontendUrl}/dead-mans-switch`;
+  const dueAtIso = new Date(dueAt).toISOString().replace(".000Z", "Z");
+  const content = buildUpcomingCheckInEmail({
+    ownerName,
+    dueAtIso,
+    daysBefore,
+    checkInUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendMissedCheckInNoticeEmail({
+  to,
+  ownerName,
+  missedAt,
+  graceEndsAt,
+  gracePeriodDays,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const checkInUrl = `${frontendUrl}/dead-mans-switch`;
+  const content = buildMissedCheckInEmail({
+    ownerName,
+    missedAtIso: new Date(missedAt).toISOString().replace(".000Z", "Z"),
+    graceEndsAtIso: new Date(graceEndsAt).toISOString().replace(".000Z", "Z"),
+    gracePeriodDays,
+    checkInUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendGracePeriodReminderEmail({
+  to,
+  ownerName,
+  graceEndsAt,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const checkInUrl = `${frontendUrl}/dead-mans-switch`;
+  const content = buildGracePeriodReminderEmail({
+    ownerName,
+    graceEndsAtIso: new Date(graceEndsAt).toISOString().replace(".000Z", "Z"),
+    checkInUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendOwnerEmergencyReviewNoticeEmail({
+  to,
+  ownerName,
+  initiatedAt,
+  notifiedCount,
+  reviewId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const reviewUrl = `${frontendUrl}/emergency-review/${encodeURIComponent(String(reviewId))}`;
+  const content = buildOwnerEmergencyReviewEmail({
+    ownerName,
+    initiatedAtIso: new Date(initiatedAt).toISOString().replace(".000Z", "Z"),
+    notifiedCount,
+    reviewUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendContactEmergencyReviewNoticeEmail({
+  to,
+  contactName,
+  ownerName,
+  initiatedAt,
+  reviewId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const reviewUrl = `${frontendUrl}/emergency-review/${encodeURIComponent(String(reviewId))}`;
+  const content = buildContactEmergencyReviewEmail({
+    contactName,
+    ownerName,
+    initiatedAtIso: new Date(initiatedAt).toISOString().replace(".000Z", "Z"),
+    reviewUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendContactReviewCancelledNoticeEmail({
+  to,
+  contactName,
+  ownerName,
+  cancelledAt,
+  reviewId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const reviewUrl = `${frontendUrl}/emergency-review/${encodeURIComponent(String(reviewId))}`;
+  const content = buildContactReviewCancelledEmail({
+    contactName,
+    ownerName,
+    cancelledAtIso: new Date(cancelledAt).toISOString().replace(".000Z", "Z"),
+    reviewUrl,
   });
   await sendMail({ to, ...content });
 }

@@ -8,6 +8,8 @@ import { getAllowedOrigins, getSecurityConfig } from "./config/security.js";
 import { createAppLockController } from "./controllers/appLockController.js";
 import { createAssetController } from "./controllers/assetController.js";
 import { createAuthController } from "./controllers/authController.js";
+import { createDeadMansSwitchController } from "./controllers/deadMansSwitchController.js";
+import { createEmergencyReviewController } from "./controllers/emergencyReviewController.js";
 import { createRecipientKeyController } from "./controllers/recipientKeyController.js";
 import { createRecoveryController } from "./controllers/recoveryController.js";
 import { createSecurityController } from "./controllers/securityController.js";
@@ -28,6 +30,8 @@ import { createRequireAuth } from "./middleware/requireAuth.js";
 import { createAppLockRoutes } from "./routes/appLockRoutes.js";
 import { createAssetRoutes } from "./routes/assetRoutes.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
+import { createDeadMansSwitchRoutes } from "./routes/deadMansSwitchRoutes.js";
+import { createEmergencyReviewRoutes } from "./routes/emergencyReviewRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import { createRecipientKeyRoutes } from "./routes/recipientKeyRoutes.js";
 import { createRecoveryRoutes } from "./routes/recoveryRoutes.js";
@@ -152,6 +156,8 @@ export function createApp({
   const recoveryController = createRecoveryController({
     securityConfig,
   });
+  const deadMansSwitchController = createDeadMansSwitchController();
+  const emergencyReviewController = createEmergencyReviewController();
 
   // Phase 1 health routes
   app.use("/api/health", healthRoutes);
@@ -247,6 +253,29 @@ export function createApp({
       requireAuth,
       requireAppUnlock,
       requireVaultUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  // Phase 6 Dead-Man's Switch, Check-ins, and Controlled Emergency Reviews
+  app.use(
+    "/api/dead-mans-switch",
+    createDeadMansSwitchRoutes({
+      controller: deadMansSwitchController,
+      requireAuth,
+      requireAppUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  app.use(
+    "/api/emergency-reviews",
+    createEmergencyReviewRoutes({
+      controller: emergencyReviewController,
+      requireAuth,
+      requireAppUnlock,
       csrfProtection: doubleCsrfProtection,
       rateLimiters,
     })

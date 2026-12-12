@@ -24,7 +24,8 @@
 | Shamir's Secret Sharing (`t-of-n` threshold client-side splitting via `shamir-secret-sharing`) | **Implemented** | Phase 5 |
 | Trusted-contact invitations, role permissions & immutable audit logs | **Implemented** | Phase 5 |
 | Verified ECDH P-256 recipient public-key PKI & ECIES share wrapping | **Implemented** | Phase 5 |
-| Dead-Man's Switch safeguards, cooling-off period & emergency release | *Planned* | Future Phase |
+| Dead-Man's Switch liveness check-ins, grace periods & emergency reviews | **Implemented** | Phase 6 |
+| Automated emergency key reconstruction, quorum release & cooling-off release | *Planned* | Future Phase |
 
 ---
 
@@ -65,8 +66,14 @@
    - Vault owners split their in-RAM VMK via `shamir-secret-sharing` (`t`-of-`n`, default **3-of-5**, minimum threshold `2`) and encrypt each share strictly to its intended recipient's ECDH public key using single-use ephemeral ECDH + HKDF-SHA256 + AES-256-GCM with AAD binding `vaultId`, `ownerUserId`, `recipientUserId`, `recipientKeyFingerprint`, `shareSetId`, `shareIndex`, and `vaultKeyVersion`.
    - Contact removals, participant role demotions, recipient key rotations, or threshold changes automatically invalidate active share sets and require full share regeneration. All operations append zero-secret entries to `TrustedContactAuditLog`.
 
+8. **Dead-Man's Switch, Check-In Replay Defense & Controlled Emergency Review (`deadMansSwitchService.js`, `deadMansSwitchSchedulerService.js`, `deadMansSwitchNotificationService.js`, `emergencyReviewController.js`):**
+   - Scheduled check-ins support `7`, `14`, `30`, `60`, and `90` day UTC intervals with `7`, `14`, or `30` day post-miss grace periods (`[3, 1, 0]` day reminders default).
+   - Check-ins verify `requireAuth` + `requireAppUnlock` and reject duplicate/replayed `idempotencyKey` submissions (`409 DUPLICATE_CHECK_IN`). Schedule changes, enable/disable, and review cancellation require `requireRecentAuth`.
+   - Background evaluation claims records atomically via `processingLockUntil`, deduplicates events with unique `idempotencyKey` / `dedupKey` indexes, caps batch sizes (`50`), and enforces cancellation guards so retries never fire after cancellation.
+   - Missing check-ins and grace expirations **never** reconstruct the VMK, distribute Shamir shares, decrypt vault assets, or broaden `recovery_participant` permissions. Only active `emergency_contact` contacts and explicitly owner-opted contacts (`receiveEmergencyNotifications: true`) receive status notices and review acknowledgement access.
+
 ---
 
 ## 3. Planned Security Controls (Future Phases)
 
-- **Dead-Man's Switch Safeguards & Controlled Emergency Release:** Multi-stage liveness reminders, grace periods, mandatory cooling-off timers, owner veto rights, quorum verification, and post-approval threshold VMK reconstruction & release.
+- **Future Emergency Recovery Release:** Death/incapacitation proof verification, quorum approval governance, post-quorum cooling-off veto window, and orchestrated Shamir VMK reconstruction & release.

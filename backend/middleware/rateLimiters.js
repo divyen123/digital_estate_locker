@@ -118,5 +118,20 @@ export function createRateLimiters(overrides = {}) {
       max: overrides.keyManagementMax ?? 40,
       message: "Too many recipient key or recovery share requests. Please slow down.",
     }),
+    checkInLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.checkInMax ?? 30,
+      message: "Too many check-in submissions. Please wait briefly before retrying.",
+    }),
+    deadMansSwitchLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.deadMansSwitchMax ?? 60,
+      message: "Too many Dead-Man's Switch requests. Please slow down briefly.",
+    }),
+    emergencyReviewLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.emergencyReviewMax ?? 60,
+      message: "Too many emergency review requests. Please slow down briefly.",
+    }),
   };
 }

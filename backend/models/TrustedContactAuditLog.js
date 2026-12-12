@@ -14,6 +14,20 @@ export const AUDIT_EVENT_TYPES = [
   "SHARE_SET_REVOKED",
   "RECIPIENT_KEY_REGISTERED",
   "RECIPIENT_KEY_ROTATED",
+  "DEAD_MANS_SWITCH_ENABLED",
+  "DEAD_MANS_SWITCH_DISABLED",
+  "DEAD_MANS_SWITCH_SETTINGS_UPDATED",
+  "CHECK_IN_COMPLETED",
+  "CHECK_IN_MISSED",
+  "REMINDER_SCHEDULED",
+  "REMINDER_DELIVERED",
+  "REMINDER_FAILED",
+  "GRACE_PERIOD_STARTED",
+  "EMERGENCY_REVIEW_CREATED",
+  "EMERGENCY_CONTACT_NOTIFIED",
+  "EMERGENCY_CONTACT_ACKNOWLEDGED",
+  "EMERGENCY_REVIEW_CANCELLED",
+  "EMERGENCY_REVIEW_CLOSED",
 ];
 
 const trustedContactAuditLogSchema = new mongoose.Schema(
@@ -54,6 +68,16 @@ const trustedContactAuditLogSchema = new mongoose.Schema(
       ref: "KeyShareSet",
       default: null,
     },
+    targetMissedCheckInId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MissedCheckInEvent",
+      default: null,
+    },
+    targetReviewId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EmergencyReview",
+      default: null,
+    },
     outcome: {
       type: String,
       enum: ["success", "rejected"],
@@ -88,6 +112,10 @@ trustedContactAuditLogSchema.methods.toSafeObject = function toSafeObject() {
     targetShareSetId: this.targetShareSetId
       ? String(this.targetShareSetId)
       : null,
+    targetMissedCheckInId: this.targetMissedCheckInId
+      ? String(this.targetMissedCheckInId)
+      : null,
+    targetReviewId: this.targetReviewId ? String(this.targetReviewId) : null,
     outcome: this.outcome,
     details: this.details,
     createdAt: this.createdAt,

@@ -49,6 +49,7 @@ export default function ContactDetailPage() {
     relationship: "",
     personalNote: "",
     role: "trusted_contact",
+    receiveEmergencyNotifications: false,
   });
   const [reauthUntil, setReauthUntil] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -75,6 +76,9 @@ export default function ContactDetailPage() {
           relationship: res.contact.relationship || "",
           personalNote: res.contact.personalNote || "",
           role: res.contact.role || "trusted_contact",
+          receiveEmergencyNotifications: Boolean(
+            res.contact.receiveEmergencyNotifications
+          ),
         });
       }
       setLoadError(res.error);
@@ -104,6 +108,9 @@ export default function ContactDetailPage() {
         relationship: form.relationship.trim(),
         personalNote: form.personalNote.trim(),
         role: form.role,
+        receiveEmergencyNotifications: Boolean(
+          form.receiveEmergencyNotifications
+        ),
       });
       setContact(res?.contact || contact);
       setSaveNotice(res?.message || "Contact updated cleanly.");
@@ -306,7 +313,14 @@ export default function ContactDetailPage() {
                             value={option.value}
                             checked={checked}
                             onChange={() =>
-                              setForm((prev) => ({ ...prev, role: option.value }))
+                              setForm((prev) => ({
+                                ...prev,
+                                role: option.value,
+                                receiveEmergencyNotifications:
+                                  option.value === "emergency_contact"
+                                    ? true
+                                    : false,
+                              }))
                             }
                             className="size-4 accent-emerald-400"
                           />
@@ -320,6 +334,31 @@ export default function ContactDetailPage() {
                   })}
                 </div>
               </fieldset>
+
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm font-medium text-[var(--text-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={form.receiveEmergencyNotifications}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        receiveEmergencyNotifications: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 size-4 accent-emerald-400"
+                  />
+                  <span>
+                    Eligible for Dead-Man&apos;s Switch Emergency Review Alerts
+                  </span>
+                </label>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Enabled automatically for Emergency Contacts. Keeps Recovery
+                  Participants and general Trusted Contacts excluded unless
+                  explicitly enabled by you. Never grants vault or key share
+                  access.
+                </p>
+              </div>
 
               <div className="space-y-1.5">
                 <label

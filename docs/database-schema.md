@@ -5,7 +5,8 @@
 > - **Implemented in Phase 3:** `AppLockSettings` (`applocksettings`), `PasskeyCredential` (`passkeycredentials`), `WebAuthnChallenge` (`webauthnchallenges`), and `AppUnlockGrant` (`appunlockgrants`).
 > - **Implemented in Phase 4:** `Vault` (`vaults`), `DigitalAsset` (`digitalassets`), and `VaultFile` (`vaultfiles`).
 > - **Implemented in Phase 5:** `ContactInvitation` (`contactinvitations`), `TrustedContact` (`trustedcontacts`), `RecipientPublicKey` (`recipientpublickeys`), `RecipientKeyChallenge` (`recipientkeychallenges`), `RecoveryConfiguration` (`recoveryconfigurations`), `KeyShareSet` (`keysharesets`), `EncryptedKeyShare` (`encryptedkeyshares`), and `TrustedContactAuditLog` (`trustedcontactauditlogs`).
-> - **Planned for Future Phases:** `CheckIns` and `EmergencyCases`.
+> - **Implemented in Phase 6:** `DeadMansSwitchConfiguration` (`deadmansswitchconfigurations`), `CheckInEvent` (`checkinevents`), `MissedCheckInEvent` (`missedcheckinevents`), `EmergencyReview` (`emergencyreviews`), `EmergencyReviewResponse` (`emergencyreviewresponses`), and `NotificationDeliveryRecord` (`notificationdeliveryrecords`).
+> - **Planned for Future Phases:** `EmergencyCases` (post-quorum recovery verification, key reconstruction orchestration, and controlled release).
 
 ## Implemented Collections (Phase 2)
 
@@ -191,6 +192,7 @@
 - `invitationId`: ObjectId (ref `ContactInvitation`)
 - `displayName`, `contactEmail`, `relationship`, `personalNote`
 - `role`: Enum (`"trusted_contact"`, `"recovery_participant"`, `"emergency_contact"`)
+- `receiveEmergencyNotifications`: Boolean | null (defaults `true` when accepted as `"emergency_contact"`, `false` otherwise; explicitly owner-controlled)
 - `status`: Enum (`"active"`, `"removed"`)
 - `verifiedAt`, `roleUpdatedAt`, `removedAt`
 - Indexes: `{ ownerUserId: 1, contactUserId: 1 }` unique partial where `{ status: "active" }`; `{ ownerUserId: 1, status: 1, role: 1 }`; `{ contactUserId: 1, status: 1 }`.
@@ -250,9 +252,70 @@
 ### 19. `trustedcontactauditlogs` (`backend/models/TrustedContactAuditLog.js`)
 - `_id`: ObjectId
 - `ownerUserId`, `actorUserId`, `actorRole` (`"owner"`, `"contact"`, `"recipient_user"`, `"system"`)
-- `eventType` (13 audited lifecycle events)
-- `targetContactId`, `targetInvitationId`, `targetShareSetId`
+- `eventType` (27 audited Phase 5 & Phase 6 lifecycle events)
+- `targetContactId`, `targetInvitationId`, `targetShareSetId`, `targetMissedCheckInId`, `targetReviewId`
 - `outcome` (`"success"`, `"rejected"`), `details` (bounded safe string, zero secrets), `createdAt`
+
+---
+
+## Implemented Collections (Phase 6)
+
+### 20. `deadmansswitchconfigurations` (`backend/models/DeadMansSwitchConfiguration.js`)
+- `_id`: ObjectId
+- `ownerUserId`: ObjectId (unique index, ref `User`)
+- `enabled`: Boolean (`false` initially)
+- `status`: Enum (`"disabled"`, `"active"`, `"grace_period"`, `"pending_emergency_review"`)
+- `checkInIntervalDays`: Number (`7`, `14`, `30` default, `60`, `90`)
+- `gracePeriodDays`: Number (`7`, `14` default, `30`)
+- `reminderDaysBefore`: `[Number]` (unique subset of `[7, 3, 1, 0]`, default `[3, 1, 0]`)
+- `notificationPreferences`: `{ email: Boolean, graceReminderCadenceDays: 0 | 1 | 3 | 7 }`
+- `emergencyInstructions`: String (max 1000 chars, non-sensitive review notes only)
+- `lastCheckInAt`, `nextCheckInDueAt`, `missedCheckInAt`, `gracePeriodEndsAt` (UTC `Date`)
+- `activeMissedEventId`, `activeReviewId`, `enabledAt`, `disabledAt`, `lastEvaluatedAt`, `processingLockUntil`
+- Indexes: unique `{ ownerUserId: 1 }`; `{ enabled: 1, status: 1, nextCheckInDueAt: 1 }`; `{ enabled: 1, status: 1, gracePeriodEndsAt: 1 }`; `{ processingLockUntil: 1 }`.
+
+### 21. `checkinevents` (`backend/models/CheckInEvent.js`)
+- `_id`: ObjectId
+- `ownerUserId`, `configurationId`, `checkInType` (`"manual"`, `"initial_enable"`, `"grace_recovery"`, `"review_cancellation"`)
+- `idempotencyKey`: String | null (partial unique index `{ ownerUserId: 1, idempotencyKey: 1 }` preventing replay submissions)
+- `checkedInAt`, `previousDueAt`, `newDueAt`, `clearedMissedEventId`, `cancelledReviewId`, `deviceLabel`, `createdAt`
+- Indexes: `{ ownerUserId: 1, checkedInAt: -1 }`; partial unique `{ ownerUserId: 1, idempotencyKey: 1 }`.
+
+### 22. `missedcheckinevents` (`backend/models/MissedCheckInEvent.js`)
+- `_id`: ObjectId
+- `ownerUserId`, `configurationId`, `scheduledDeadlineAt` (UTC)
+- `idempotencyKey`: String (unique `<ownerUserId>:<scheduledDeadlineIso>`)
+- `detectedAt`, `gracePeriodDays`, `gracePeriodEndsAt`
+- `status`: Enum (`"grace_active"`, `"resolved_by_owner"`, `"cancelled_by_owner"`, `"escalated_to_review"`)
+- `resolvedAt`, `emergencyReviewId`, `processingNotes`
+- Indexes: unique `{ idempotencyKey: 1 }`; `{ ownerUserId: 1, detectedAt: -1 }`; `{ status: 1, gracePeriodEndsAt: 1 }`.
+
+### 23. `emergencyreviews` (`backend/models/EmergencyReview.js`)
+- `_id`: ObjectId
+- `ownerUserId`, `configurationId`
+- `missedCheckInEventId`: ObjectId (unique index — guarantees max 1 review per missed deadline)
+- `idempotencyKey`: String (unique `review:<missedEventId>`)
+- `status`: Enum (`"pending_emergency_review"`, `"cancelled"`, `"closed"`)
+- `reason`, `missedCheckInAt`, `gracePeriodStartedAt`, `gracePeriodExpiredAt`, `initiatedAt`
+- `ownerInstructionsSnapshot`, `eligibleContactsSnapshot` (`[{ trustedContactId, contactUserId, displayName, role, relationship }]`)
+- `notificationsSentCount`, `cancelledAt`, `cancellationReason`, `cancelledByUserId`, `closedAt`
+- Zero vault keys, Shamir shares, assets, or credentials.
+- Indexes: unique `{ missedCheckInEventId: 1 }`; unique `{ idempotencyKey: 1 }`; `{ ownerUserId: 1, status: 1, initiatedAt: -1 }`; `{ "eligibleContactsSnapshot.contactUserId": 1, status: 1 }`.
+
+### 24. `emergencyreviewresponses` (`backend/models/EmergencyReviewResponse.js`)
+- `_id`: ObjectId
+- `emergencyReviewId`, `ownerUserId`, `responderUserId`, `trustedContactId`
+- `responseType`: Enum (`"acknowledged"`, `"status_note"`, `"needs_assistance"`), `note` (max 500 chars), `respondedAt`
+- Indexes: unique `{ emergencyReviewId: 1, responderUserId: 1 }`.
+
+### 25. `notificationdeliveryrecords` (`backend/models/NotificationDeliveryRecord.js`)
+- `_id`: ObjectId
+- `ownerUserId`, `configurationId`, `recipientUserId`, `recipientEmail`, `recipientRole`, `trustedContactId`, `channel` (`"email"`)
+- `notificationType`: Enum (`"upcoming_checkin_reminder"`, `"missed_checkin_notice"`, `"grace_period_reminder"`, `"owner_emergency_review_notice"`, `"contact_emergency_review_notice"`, `"contact_review_cancelled_notice"`)
+- `dedupKey`: String (unique index preventing duplicate alerts)
+- `relatedMissedEventId`, `relatedReviewId`, `status` (`"pending"`, `"sent"`, `"failed"`, `"suppressed_cancelled"`, `"exhausted"`)
+- `attempts`, `maxAttempts` (`3`), `nextAttemptAt`, `sentAt`, `lastErrorCode`
+- Indexes: unique `{ dedupKey: 1 }`; `{ status: 1, nextAttemptAt: 1 }`; `{ ownerUserId: 1, createdAt: -1 }`; `{ relatedReviewId: 1, recipientUserId: 1, notificationType: 1 }`; `{ relatedMissedEventId: 1, status: 1 }`.
 
 ---
 
@@ -260,5 +323,4 @@
 
 | Collection | Primary Purpose | Target Phase |
 | :--- | :--- | :--- |
-| `CheckIns` | Owner liveness check-in history, due dates, grace periods | Future Phase |
-| `EmergencyCases` | Triggered incapacity/death/lost-device workflows, quorum approvals, and release | Future Phase |
+| `EmergencyCases` | Triggered incapacity/death verification, quorum approvals, cooling-off veto, and key reconstruction release | Future Phase |

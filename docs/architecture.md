@@ -1,6 +1,6 @@
-# System Architecture — Digital Estate Planner (Phase 5)
+# System Architecture — Digital Estate Planner (Phase 6)
 
-> **Status Notice:** Phases 1–5 (monorepo foundation, MongoDB connectivity, authentication, email verification, server-side sessions, new-device OTP, security management, backend-enforced App Lock with WebAuthn passkeys & 6-digit Argon2id PIN, client-side AES-256-GCM Digital Asset Vault & encrypted document storage, and Trusted Contacts with recipient ECDH P-256 PKI & Shamir's Secret Sharing) are implemented. Future phases (Dead-Man's Switch liveness check-ins, cooling-off vetoes, death/incapacitation verification, and automated emergency key reconstruction & release) remain unimplemented and planned.
+> **Status Notice:** Phases 1–6 (monorepo foundation, MongoDB connectivity, authentication, email verification, server-side sessions, new-device OTP, security management, backend-enforced App Lock with WebAuthn passkeys & 6-digit Argon2id PIN, client-side AES-256-GCM Digital Asset Vault & encrypted document storage, Trusted Contacts with recipient ECDH P-256 PKI & Shamir's Secret Sharing, and Dead-Man's Switch periodic check-ins with controlled emergency reviews) are implemented. Future phases (quorum incapacity/death verification, cooling-off release gates, and automated emergency Shamir key reconstruction & release) remain unimplemented and planned.
 
 ## 1. High-Level Overview
 
@@ -11,8 +11,8 @@
 |          Frontend (SPA)           |  -------------------------------> |          Backend (API)            |
 |  React 19 + Vite + Tailwind CSS   |   Credentialed CORS + CSRF        |   Express 5 + Helmet + Argon2id   |
 |  AuthContext + AppLockContext     |   + X-App-Unlock-Token (RAM only) |   SimpleWebAuthn v14 + Multer v2  |
-|  VaultContext (Web Crypto +       | <-------------------------------  |   requireAuth + requireVaultUnlock|
-|  hash-wasm + shamir-secret-sharing|   HttpOnly Cookies + Ciphertext   |   Contacts, PKI & Share-Set APIs  |
+|  VaultContext (Web Crypto +       | <-------------------------------  |   + Dead-Man's Switch Scheduler   |
+|  hash-wasm + shamir-secret-sharing|   HttpOnly Cookies + Ciphertext   |   Contacts, PKI, CheckIns & Review|
 +-----------------------------------+                                   +-----------------+-----------------+
                                                                                           |
                                                       +-----------------------------------+-----------------------------------+
@@ -21,8 +21,8 @@
                                         +---------------------------+       +---------------------------+       +---------------------------+
                                         |    MongoDB (Mongoose)     |       |   Private Vault Storage   |       |      Nodemailer SMTP      |
                                         | Users, Sessions, Locks,   |       | Local Ciphertext Adapter  |       | Verification, Device OTP, |
-                                        | Vaults, Assets, Contacts, |       | (randomized <userId>/hex  |       | Reset, Security & Trusted |
-                                        | RecipientKeys, ShareSets  |       | .enc blobs, non-public)   |       | Contact Invitations       |
+                                        | Vaults, Assets, Contacts, |       | (randomized <userId>/hex  |       | Reset, Trusted Contacts,  |
+                                        | ShareSets, CheckIns, Revs |       | .enc blobs, non-public)   |       | Check-In & Review Alerts  |
                                         +---------------------------+       +---------------------------+       +---------------------------+
 ```
 
@@ -34,26 +34,26 @@ digital_estate_locker/
 │   ├── public/               # Static assets
 │   └── src/
 │       ├── assets/           # Future media assets
-│       ├── components/       # Navbar, Footer, ApiHealthCard, PasswordField, ConfirmDialog, StatusAlert, RecentAuthCard, AppLock*, Vault*, InviteContactPanel, RecipientKeyCard
+│       ├── components/       # Navbar, Footer, ApiHealthCard, PasswordField, ConfirmDialog, StatusAlert, RecentAuthCard, AppLock*, Vault*, InviteContactPanel, RecipientKeyCard, DeadMansSwitchDashboardCard
 │       ├── context/          # AuthContext, AppLockContext, VaultContext (RAM-only VMK & decrypted state cache)
 │       ├── hooks/            # useApiHealth, useAuth, useAppLock, useVault
 │       ├── layouts/          # MainLayout
-│       ├── pages/            # Landing, Register, Login, VerifyEmail, VerifyDevice, Forgot/ResetPassword, Dashboard, Security, AppLockSettings, Sessions, Devices, Vault*, Asset*, TrustedContacts, InviteContact, ContactDetail, InvitationResponse, RecipientKey, RecoverySharing
+│       ├── pages/            # Landing, Register, Login, VerifyEmail, VerifyDevice, Forgot/ResetPassword, Dashboard, Security, AppLockSettings, Sessions, Devices, Vault*, Asset*, TrustedContacts, InviteContact, ContactDetail, InvitationResponse, RecipientKey, RecoverySharing, DeadMansSwitch, EmergencyReviews, EmergencyReviewDetail
 │       ├── routes/           # AppRoutes, ProtectedRoute, PublicOnlyRoute
-│       ├── services/         # apiClient, authService, appLockService, securityService, healthService, vault*Service, recipientKeyService, shamirShareService, trustedContactsApiService
+│       ├── services/         # apiClient, authService, appLockService, securityService, healthService, vault*Service, recipientKeyService, shamirShareService, trustedContactsApiService, deadMansSwitchApiService
 │       └── utils/            # validation, dateFormat, estatePreviewData, vaultCategories, trustedContactRoles
 │
 ├── backend/
-│   ├── config/               # env.js, db.js, security.js (WebAuthn, App Lock, Vault storage, Phase 5 invitation & threshold bounds)
-│   ├── controllers/          # healthController, authController, securityController, appLockController, vaultController, assetController, trustedContactController, recipientKeyController, recoveryController
+│   ├── config/               # env.js, db.js, security.js (WebAuthn, App Lock, Vault storage, Phase 5 invitation & threshold bounds, Phase 6 check-in & scheduler config)
+│   ├── controllers/          # healthController, authController, securityController, appLockController, vaultController, assetController, trustedContactController, recipientKeyController, recoveryController, deadMansSwitchController, emergencyReviewController
 │   ├── middleware/           # requireAuth, requireRecentAuth, requireAppUnlock (incl. requireVaultUnlock), requireDatabase, csrfMiddleware, rateLimiters, validateRequest, errorHandler, notFound
-│   ├── models/               # User, TrustedDevice, PendingDeviceVerification, AppLockSettings, PasskeyCredential, WebAuthnChallenge, AppUnlockGrant, Vault, DigitalAsset, VaultFile, ContactInvitation, TrustedContact, RecipientPublicKey, RecipientKeyChallenge, RecoveryConfiguration, KeyShareSet, EncryptedKeyShare, TrustedContactAuditLog
-│   ├── routes/               # healthRoutes, authRoutes, securityRoutes, appLockRoutes, vaultRoutes, assetRoutes, trustedContactRoutes, recipientKeyRoutes, recoveryRoutes
-│   ├── services/             # passwordService, emailService, sessionService, deviceService, appLockService, webauthnService, vaultStorageService, phase5LifecycleService, auditLogService
+│   ├── models/               # User, TrustedDevice, PendingDeviceVerification, AppLockSettings, PasskeyCredential, WebAuthnChallenge, AppUnlockGrant, Vault, DigitalAsset, VaultFile, ContactInvitation, TrustedContact, RecipientPublicKey, RecipientKeyChallenge, RecoveryConfiguration, KeyShareSet, EncryptedKeyShare, TrustedContactAuditLog, DeadMansSwitchConfiguration, CheckInEvent, MissedCheckInEvent, EmergencyReview, EmergencyReviewResponse, NotificationDeliveryRecord
+│   ├── routes/               # healthRoutes, authRoutes, securityRoutes, appLockRoutes, vaultRoutes, assetRoutes, trustedContactRoutes, recipientKeyRoutes, recoveryRoutes, deadMansSwitchRoutes, emergencyReviewRoutes
+│   ├── services/             # passwordService, emailService, sessionService, deviceService, appLockService, webauthnService, vaultStorageService, phase5LifecycleService, auditLogService, deadMansSwitchService, deadMansSwitchNotificationService, deadMansSwitchSchedulerService
 │   ├── storage/              # Private ciphertext object store (gitignored; isolated per-user directories)
-│   ├── utils/                # AppError, crypto, deviceParser, emailTemplates, validators, authValidators, appLockValidators, vaultValidators, phase5Validators
-│   ├── tests/                # Automated integration suites (phase2.test.js, phase3.test.js, phase4.test.js, phase5.test.js)
-│   └── jobs/                 # Background schedulers (future Dead-Man's Switch phase)
+│   ├── utils/                # AppError, crypto, deviceParser, emailTemplates, validators, authValidators, appLockValidators, vaultValidators, phase5Validators, phase6Validators
+│   ├── tests/                # Automated integration suites (phase2.test.js, phase3.test.js, phase4.test.js, phase5.test.js, phase6.test.js)
+│   └── jobs/                 # Background schedulers (deadMansSwitchScheduler.js)
 │
 ├── docs/
 │   ├── architecture.md
@@ -62,7 +62,8 @@ digital_estate_locker/
 │   ├── phase-2-authentication.md
 │   ├── phase-3-app-lock.md
 │   ├── phase-4-digital-asset-vault.md
-│   └── phase-5-trusted-contacts-key-sharing.md
+│   ├── phase-5-trusted-contacts-key-sharing.md
+│   └── phase-6-dead-mans-switch-check-ins.md
 ├── .gitignore
 ├── package.json
 └── README.md
@@ -79,10 +80,11 @@ digital_estate_locker/
 
 ## 4. Backend Architecture (`backend/`)
 
-- **Factory Pattern (`app.js`):** Configures Helmet, credentialed CORS restricted to `FRONTEND_URL`, `cookie-parser`, Origin validation, MongoDB-backed `express-session` (`connect-mongo`), `csrf-csrf` double-submit CSRF protection, route rate limiters, and Phase 1–5 API routes (`/api/auth`, `/api/security`, `/api/app-lock`, `/api/vault`, `/api/assets`, `/api/trusted-contacts`, `/api/keys`, `/api/recovery`).
+- **Factory Pattern (`app.js`):** Configures Helmet, credentialed CORS restricted to `FRONTEND_URL`, `cookie-parser`, Origin validation, MongoDB-backed `express-session` (`connect-mongo`), `csrf-csrf` double-submit CSRF protection, route rate limiters, and Phase 1–6 API routes (`/api/auth`, `/api/security`, `/api/app-lock`, `/api/vault`, `/api/assets`, `/api/trusted-contacts`, `/api/keys`, `/api/recovery`, `/api/dead-mans-switch`, `/api/emergency-reviews`).
 - **Server-Blind Store (`vaultController.js`, `assetController.js`, `recipientKeyController.js`, `recoveryController.js`, `trustedContactController.js`):** Issues HMAC-signed pre-allocated IDs (`assetId`, `fileId`, `shareSetId`), verifies ECDH key-possession challenges without touching private keys, enforces strict single-use SHA-256 invitation tokens & email identity checks, isolates owner vs. contact vs. participant permissions strictly on the server, records immutable `TrustedContactAuditLog` rows without secrets, and invalidates dependent share sets whenever participants, roles, recipient keys, or thresholds change.
-- **Phase Specifications:** See [phase-2-authentication.md](phase-2-authentication.md), [phase-3-app-lock.md](phase-3-app-lock.md), [phase-4-digital-asset-vault.md](phase-4-digital-asset-vault.md), and [phase-5-trusted-contacts-key-sharing.md](phase-5-trusted-contacts-key-sharing.md).
+- **Dead-Man's Switch & Controlled Emergency Review (`deadMansSwitchScheduler.js`, `deadMansSwitchSchedulerService.js`, `deadMansSwitchService.js`, `deadMansSwitchNotificationService.js`):** Executes non-overlapping bounded UTC checks in the background (`DEAD_MANS_SWITCH_POLL_INTERVAL_MS`), sends deduplicated upcoming/missed/grace reminders via `NotificationDeliveryRecord`, escalates expired grace windows to `pending_emergency_review` alerts strictly for eligible emergency contacts without touching vaults, assets, or Shamir shares, and handles owner check-ins/cancellations cleanly.
+- **Phase Specifications:** See [phase-2-authentication.md](phase-2-authentication.md), [phase-3-app-lock.md](phase-3-app-lock.md), [phase-4-digital-asset-vault.md](phase-4-digital-asset-vault.md), [phase-5-trusted-contacts-key-sharing.md](phase-5-trusted-contacts-key-sharing.md), and [phase-6-dead-mans-switch-check-ins.md](phase-6-dead-mans-switch-check-ins.md).
 
 ## 5. Planned Future Phases (Not Yet Implemented)
 
-- **Future Dead-Man's Switch & Emergency Recovery Release:** Scheduled `CheckIns` liveness cadence jobs, escalating reminders, cooling-off vetoes, incapacitation/death verification, quorum approval tracking, and orchestrated reconstruction/release in `EmergencyCases`.
+- **Future Emergency Key Reconstruction & Inheritance Release:** Death/incapacitation evidence verification, quorum approval ceremonies, mandatory post-quorum cooling-off veto windows, and orchestrated client-side Shamir VMK reconstruction & selective vault release.

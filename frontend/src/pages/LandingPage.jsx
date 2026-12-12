@@ -37,7 +37,7 @@ export default function LandingPage() {
               className="status-pulse size-2 rounded-full bg-[var(--accent-emerald-bright)]"
               aria-hidden="true"
             />
-            <span>Phase 5 Trusted Contacts &amp; Key Sharing Active</span>
+            <span>Phase 6 Dead-Man&apos;s Switch &amp; Check-Ins Active</span>
           </div>
 
           <h1
@@ -174,13 +174,14 @@ export default function LandingPage() {
                 className="size-5 text-[var(--accent-emerald-bright)]"
                 aria-hidden="true"
               />
-              <span>Phase 5 Security Scope</span>
+              <span>Phase 6 Security Scope</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
               Active now: Argon2id accounts, MongoDB sessions, CSRF protection,
               device OTP, WebAuthn &amp; PIN App Lock, client-side AES-256-GCM
-              Digital Asset Vault, and Trusted Contacts with ECDH-wrapped
-              Shamir&apos;s Secret Sharing.
+              Digital Asset Vault, Trusted Contacts with Shamir&apos;s Secret
+              Sharing, and Dead-Man&apos;s Switch check-ins &amp; emergency
+              reviews.
             </p>
           </div>
         </div>
@@ -202,9 +203,10 @@ export default function LandingPage() {
             Security &amp; Inheritance Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)] sm:text-base">
-            Phase 2 authentication, Phase 3 App Lock, Phase 4 Digital Asset Vault,
-            and Phase 5 Trusted Contacts &amp; Shamir Key Sharing are active;
-            Dead-Man&apos;s Switch and automated inheritance release follow in later phases.
+            Phases 2–6 (Auth, App Lock, Encrypted Vault, Trusted Contacts &amp;
+            Shamir Sharing, Dead-Man&apos;s Switch &amp; Emergency Review) are
+            active; automated key reconstruction &amp; inheritance transfer follow
+            in future phases.
           </p>
         </div>
 

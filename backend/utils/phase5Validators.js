@@ -132,10 +132,19 @@ export function validateUpdateContactBody(body) {
   }
 
   if (
+    body.receiveEmergencyNotifications !== undefined &&
+    typeof body.receiveEmergencyNotifications !== "boolean"
+  ) {
+    errors.receiveEmergencyNotifications =
+      "Emergency notification permission must be a boolean value.";
+  }
+
+  if (
     body.role === undefined &&
     body.displayName === undefined &&
     body.relationship === undefined &&
-    body.personalNote === undefined
+    body.personalNote === undefined &&
+    body.receiveEmergencyNotifications === undefined
   ) {
     errors.role = "Provide at least one contact field or role to update.";
   }
