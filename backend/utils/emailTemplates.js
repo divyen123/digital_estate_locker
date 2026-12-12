@@ -127,3 +127,79 @@ export function buildPasswordChangedEmail({ name, deviceName, ipAddress }) {
     ),
   };
 }
+
+const ROLE_DISPLAY_LABELS = {
+  trusted_contact: "Trusted Contact",
+  recovery_participant: "Recovery Participant",
+  emergency_contact: "Emergency Contact",
+};
+
+export function buildTrustedContactInvitationEmail({
+  contactName,
+  ownerName,
+  role,
+  relationship,
+  personalNote,
+  inviteUrl,
+}) {
+  const safeContactName = escapeHtml(contactName);
+  const safeOwnerName = escapeHtml(ownerName);
+  const safeRole = escapeHtml(ROLE_DISPLAY_LABELS[role] || "Trusted Contact");
+  const safeRelationship = relationship ? escapeHtml(relationship) : "";
+  const safeNote = personalNote ? escapeHtml(personalNote) : "";
+  const safeUrl = escapeHtml(inviteUrl);
+
+  return {
+    subject: `${ownerName} invited you as a ${ROLE_DISPLAY_LABELS[role] || "Trusted Contact"} — Digital Estate Planner`,
+    text: `Hello ${contactName},\n\n${ownerName} has invited you to be designated as a ${ROLE_DISPLAY_LABELS[role] || "Trusted Contact"} on Digital Estate Planner.\n\nTo review and respond, sign in with your invited email account and open:\n${inviteUrl}\n\nThis single-use invitation link expires in 7 days. Accepting does not grant immediate access to vault assets.`,
+    html: wrapEmailLayout(
+      "Trusted Contact Invitation",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeContactName}, <strong>${safeOwnerName}</strong> has invited you to serve as a designated contact on Digital Estate Planner.
+        </p>
+        <div style="background:#0d1422; border:1px solid #25344d; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:13px; color:#a8b8cf;">
+          <div><strong>Assigned Role:</strong> ${safeRole}</div>
+          ${safeRelationship ? `<div><strong>Relationship:</strong> ${safeRelationship}</div>` : ""}
+          ${safeNote ? `<div style="margin-top:6px;"><strong>Note:</strong> ${safeNote}</div>` : ""}
+        </div>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Review &amp; Respond to Invitation
+          </a>
+        </p>
+        <p style="margin:0; font-size:12px; color:#8b9db8; word-break:break-all;">
+          Sign in with your invited email address before accepting. Direct link: ${safeUrl}
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildInvitationDecisionEmail({
+  ownerName,
+  contactName,
+  decision,
+  role,
+}) {
+  const safeOwnerName = escapeHtml(ownerName);
+  const safeContactName = escapeHtml(contactName);
+  const verb = decision === "accepted" ? "accepted" : "declined";
+  const safeRole = escapeHtml(ROLE_DISPLAY_LABELS[role] || "Trusted Contact");
+
+  return {
+    subject: `Trusted contact invitation ${verb}: ${contactName} — Digital Estate Planner`,
+    text: `Hello ${ownerName},\n\n${contactName} has ${verb} your Digital Estate Planner trusted contact invitation (${ROLE_DISPLAY_LABELS[role] || "Trusted Contact"}).\n\nSign in to your Trusted Contacts dashboard to review your configuration.`,
+    html: wrapEmailLayout(
+      `Invitation ${decision === "accepted" ? "Accepted" : "Declined"}`,
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeOwnerName}, <strong>${safeContactName}</strong> has <strong>${verb}</strong> your invitation to serve as a <strong>${safeRole}</strong>.
+        </p>
+        <p style="margin:0; font-size:13px; color:#8b9db8;">
+          Open your Trusted Contacts dashboard to review verified contacts and recovery threshold readiness.
+        </p>
+      `
+    ),
+  };
+}

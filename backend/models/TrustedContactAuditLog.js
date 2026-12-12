@@ -1,0 +1,102 @@
+import mongoose from "mongoose";
+
+export const AUDIT_EVENT_TYPES = [
+  "INVITATION_CREATED",
+  "INVITATION_RESENT",
+  "INVITATION_ACCEPTED",
+  "INVITATION_DECLINED",
+  "INVITATION_REVOKED",
+  "INVITATION_EXPIRED",
+  "CONTACT_REMOVED",
+  "PERMISSION_CHANGED",
+  "RECOVERY_THRESHOLD_CHANGED",
+  "SHARE_SET_GENERATED",
+  "SHARE_SET_REVOKED",
+  "RECIPIENT_KEY_REGISTERED",
+  "RECIPIENT_KEY_ROTATED",
+];
+
+const trustedContactAuditLogSchema = new mongoose.Schema(
+  {
+    ownerUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    actorUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    actorRole: {
+      type: String,
+      enum: ["owner", "contact", "recipient_user", "system"],
+      required: true,
+    },
+    eventType: {
+      type: String,
+      enum: AUDIT_EVENT_TYPES,
+      required: true,
+    },
+    targetContactId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "TrustedContact",
+      default: null,
+    },
+    targetInvitationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ContactInvitation",
+      default: null,
+    },
+    targetShareSetId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "KeyShareSet",
+      default: null,
+    },
+    outcome: {
+      type: String,
+      enum: ["success", "rejected"],
+      default: "success",
+      required: true,
+    },
+    details: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 300,
+    },
+  },
+  {
+    timestamps: { createdAt: true, updatedAt: false },
+  }
+);
+
+trustedContactAuditLogSchema.index({ ownerUserId: 1, createdAt: -1 });
+
+trustedContactAuditLogSchema.methods.toSafeObject = function toSafeObject() {
+  return {
+    id: String(this._id),
+    ownerUserId: String(this.ownerUserId),
+    actorUserId: String(this.actorUserId),
+    actorRole: this.actorRole,
+    eventType: this.eventType,
+    targetContactId: this.targetContactId ? String(this.targetContactId) : null,
+    targetInvitationId: this.targetInvitationId
+      ? String(this.targetInvitationId)
+      : null,
+    targetShareSetId: this.targetShareSetId
+      ? String(this.targetShareSetId)
+      : null,
+    outcome: this.outcome,
+    details: this.details,
+    createdAt: this.createdAt,
+  };
+};
+
+const TrustedContactAuditLog = mongoose.model(
+  "TrustedContactAuditLog",
+  trustedContactAuditLogSchema
+);
+
+export default TrustedContactAuditLog;

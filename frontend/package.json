@@ -17,7 +17,8 @@
     "lucide-react": "^1.90.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "shamir-secret-sharing": "^0.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

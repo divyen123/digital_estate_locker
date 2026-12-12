@@ -24,6 +24,14 @@ export const APP_UNLOCK_GRANT_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12h absolute 
 export const APP_LOCK_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const RECENT_AUTH_WINDOW_MS = 5 * 60 * 1000; // 5 minutes for PIN/passkey mutations
 
+// Phase 5 Trusted Contacts & Shamir Recovery policies
+export const DEFAULT_CONTACT_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const RECIPIENT_KEY_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const RECOVERY_DEFAULT_THRESHOLD = 3;
+export const RECOVERY_DEFAULT_PARTICIPANTS = 5;
+export const RECOVERY_MIN_THRESHOLD = 2;
+export const RECOVERY_MAX_PARTICIPANTS = 12;
+
 /**
  * Resolves the session secret strictly from environment variables in production.
  * In development only, generates an ephemeral per-process CSPRNG secret if unset.
@@ -185,12 +193,21 @@ export function getSecurityConfig() {
       ? parsedInactivityMs
       : APP_LOCK_DEFAULT_INACTIVITY_SECONDS * 1000;
 
+  const parsedInviteTtl = Number(process.env.CONTACT_INVITATION_TTL_MS);
+  const contactInvitationTtlMs =
+    Number.isFinite(parsedInviteTtl) &&
+    parsedInviteTtl >= 60 * 1000 &&
+    parsedInviteTtl <= 30 * 24 * 60 * 60 * 1000
+      ? parsedInviteTtl
+      : DEFAULT_CONTACT_INVITATION_TTL_MS;
+
   return {
     isProduction,
     sessionSecret: getSessionSecret(),
     sessionMaxAge,
     deviceTrustMaxAge,
     appLockDefaultInactivityMs,
+    contactInvitationTtlMs,
     webauthn: getWebAuthnConfig(),
     vault: getVaultConfig(),
     cookieNames: {

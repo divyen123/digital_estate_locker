@@ -68,15 +68,15 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "contacts",
     title: "Trusted-Contact Quorum",
-    phase: "Planned · Phase 5",
+    phase: "Active · Phase 5",
     description:
-      "Assign verifiers, executors, and beneficiaries with distinct roles so no single contact gains unchecked authority.",
+      "Invite verified contacts with strict role separation across Trusted Contacts, Emergency Contacts, and Recovery Participants.",
     icon: Users,
   },
   {
     id: "dead-mans-switch",
     title: "Dead-Man's Switch",
-    phase: "Planned · Phase 5",
+    phase: "Planned · Future Phase",
     description:
       "Scheduled liveness check-ins paired with multi-stage reminders, grace windows, and owner veto protections.",
     icon: TimerReset,
@@ -84,15 +84,15 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "shamir",
     title: "Shamir's Secret Sharing",
-    phase: "Planned · Phase 5",
+    phase: "Active · Phase 5",
     description:
-      "Split vault recovery keys into threshold fragments (e.g., 2-of-3) across trusted custodians so partial shares reveal zero secrets.",
+      "Split vault recovery keys client-side (default 3-of-5) encrypted to verified ECDH P-256 recipient public keys.",
     icon: KeyRound,
   },
   {
     id: "lost-device",
     title: "Lost-Device & Emergency Recovery",
-    phase: "Planned · Phase 5",
+    phase: "Planned · Future Phase",
     description:
       "Dedicated emergency verification workflows with cooling-off timers to recover access without weakening day-to-day security.",
     icon: Smartphone,
@@ -100,7 +100,7 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "inheritance",
     title: "Controlled Digital Inheritance",
-    phase: "Planned · Phase 5",
+    phase: "Planned · Future Phase",
     description:
       "Release specific assets strictly to the intended recipient only after quorum verification and cooling-off completion.",
     icon: Activity,

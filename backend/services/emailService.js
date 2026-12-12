@@ -3,8 +3,10 @@ import { getPrimaryFrontendUrl } from "../config/security.js";
 import { AppError } from "../utils/AppError.js";
 import {
   buildDeviceOtpEmail,
+  buildInvitationDecisionEmail,
   buildPasswordChangedEmail,
   buildPasswordResetEmail,
+  buildTrustedContactInvitationEmail,
   buildVerificationEmail,
 } from "../utils/emailTemplates.js";
 
@@ -145,5 +147,43 @@ export async function sendPasswordChangedNotification({
   ipAddress,
 }) {
   const content = buildPasswordChangedEmail({ name, deviceName, ipAddress });
+  await sendMail({ to, ...content });
+}
+
+export async function sendTrustedContactInvitationEmail({
+  to,
+  contactName,
+  ownerName,
+  role,
+  relationship,
+  personalNote,
+  token,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const inviteUrl = `${frontendUrl}/invitations/respond?token=${encodeURIComponent(token)}`;
+  const content = buildTrustedContactInvitationEmail({
+    contactName,
+    ownerName,
+    role,
+    relationship,
+    personalNote,
+    inviteUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendInvitationDecisionNotification({
+  to,
+  ownerName,
+  contactName,
+  decision,
+  role,
+}) {
+  const content = buildInvitationDecisionEmail({
+    ownerName,
+    contactName,
+    decision,
+    role,
+  });
   await sendMail({ to, ...content });
 }

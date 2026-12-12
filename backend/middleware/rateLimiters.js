@@ -103,5 +103,20 @@ export function createRateLimiters(overrides = {}) {
       max: overrides.vaultUploadMax ?? 40,
       message: "Too many encrypted document uploads. Please try again shortly.",
     }),
+    contactInviteLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.contactInviteMax ?? 20,
+      message: "Too many trusted contact invitations sent. Please try again later.",
+    }),
+    invitationRespondLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.invitationRespondMax ?? 30,
+      message: "Too many invitation lookup or response attempts. Please try again later.",
+    }),
+    keyManagementLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.keyManagementMax ?? 40,
+      message: "Too many recipient key or recovery share requests. Please slow down.",
+    }),
   };
 }

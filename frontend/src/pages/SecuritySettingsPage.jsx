@@ -10,6 +10,7 @@ import {
   LogOut,
   MonitorSmartphone,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import StatusAlert from "../components/StatusAlert";
 import { useAppLock } from "../hooks/useAppLock";
@@ -240,6 +241,27 @@ export default function SecuritySettingsPage() {
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70 hover:text-[var(--accent-emerald-bright)]"
           >
             Manage Vault Passphrase
+          </Link>
+        </article>
+
+        <article className="estate-card flex flex-col justify-between gap-5 rounded-2xl p-6">
+          <div className="space-y-2.5">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
+              <Users className="size-5" aria-hidden="true" />
+            </span>
+            <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+              Recovery Key &amp; Contacts
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)]">
+              Register or rotate your verified ECDH P-256 recipient public key
+              and manage trusted recovery participants.
+            </p>
+          </div>
+          <Link
+            to="/recovery-key"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70 hover:text-[var(--accent-emerald-bright)]"
+          >
+            Manage Recipient Key
           </Link>
         </article>
 

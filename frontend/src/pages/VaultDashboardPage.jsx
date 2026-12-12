@@ -10,6 +10,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Users,
 } from "lucide-react";
 import StatusAlert from "../components/StatusAlert";
 import { useVault } from "../hooks/useVault";
@@ -111,6 +112,13 @@ export default function VaultDashboardPage() {
           >
             <Plus className="size-4" aria-hidden="true" />
             <span>Add Asset</span>
+          </Link>
+          <Link
+            to="/recovery"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
+          >
+            <Users className="size-4" aria-hidden="true" />
+            <span>Key Sharing</span>
           </Link>
           <Link
             to="/vault/settings"

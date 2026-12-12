@@ -14,6 +14,8 @@ const AUTH_NAV_ITEMS = [
   { to: "/", label: "Overview", end: true },
   { to: "/dashboard", label: "Dashboard" },
   { to: "/vault", label: "Vault" },
+  { to: "/contacts", label: "Contacts" },
+  { to: "/recovery", label: "Recovery" },
   { to: "/security", label: "Security", end: true },
   { to: "/security/app-lock", label: "App Lock" },
   { to: "/security/sessions", label: "Sessions" },
@@ -68,13 +70,13 @@ export default function Navbar() {
         Skip to main content
       </a>
 
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
         <Link
           to="/"
           onClick={closeMenu}
-          className="inline-flex min-h-11 items-center gap-2.5 rounded-lg px-1.5 text-base font-semibold tracking-tight text-[var(--text-primary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+          className="inline-flex shrink-0 whitespace-nowrap min-h-11 items-center gap-2.5 rounded-lg px-1.5 text-base font-semibold tracking-tight text-[var(--text-primary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
         >
-          <span className="flex size-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
             <ShieldCheck className="size-5" aria-hidden="true" />
           </span>
           <span>
@@ -87,7 +89,7 @@ export default function Navbar() {
           <button
             ref={toggleButtonRef}
             type="button"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-emerald-400/70 md:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-emerald-400/70 xl:hidden"
             aria-expanded={mobileMenuOpen}
             aria-controls="primary-navigation"
             onClick={() => setMobileMenuOpen((open) => !open)}
@@ -104,8 +106,8 @@ export default function Navbar() {
             id="primary-navigation"
             className={`${
               mobileMenuOpen
-                ? "absolute inset-x-4 top-[calc(100%+0.5rem)] flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-2xl md:static md:flex-row md:border-0 md:bg-transparent md:p-0 md:shadow-none"
-                : "hidden md:flex md:flex-row md:items-center md:gap-1.5"
+                ? "absolute inset-x-4 top-[calc(100%+0.5rem)] flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-2xl xl:static xl:flex-row xl:border-0 xl:bg-transparent xl:p-0 xl:shadow-none"
+                : "hidden xl:flex xl:flex-row xl:items-center xl:gap-1"
             } list-none m-0`}
           >
             {navItems.map((item) => (
@@ -116,13 +118,13 @@ export default function Navbar() {
                   onClick={closeMenu}
                   className={({ isActive }) => {
                     if (item.isCta) {
-                      return `inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold no-underline transition-colors md:w-auto ${
+                      return `inline-flex min-h-11 w-full whitespace-nowrap items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold no-underline transition-colors xl:w-auto ${
                         isActive
                           ? "border-2 border-emerald-200 bg-[#34d399] text-[var(--accent-emerald-ink)]"
                           : "border border-emerald-400/40 bg-[var(--accent-emerald)] text-[var(--accent-emerald-ink)] hover:bg-[#34d399]"
                       }`;
                     }
-                    return `inline-flex min-h-11 w-full items-center rounded-lg border px-3.5 py-2 text-sm font-medium no-underline transition-colors md:w-auto ${
+                    return `inline-flex min-h-11 w-full whitespace-nowrap items-center rounded-lg border px-2.5 py-2 text-sm font-medium no-underline transition-colors xl:w-auto ${
                       isActive
                         ? "border-emerald-400/70 bg-emerald-500/15 text-[var(--accent-emerald-bright)] font-semibold"
                         : "border-transparent text-[var(--text-secondary)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
@@ -142,9 +144,9 @@ export default function Navbar() {
                     await lockNow("session");
                     closeMenu();
                   }}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3.5 py-2 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 md:w-auto"
+                  className="inline-flex min-h-11 w-full whitespace-nowrap items-center justify-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-2 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 xl:w-auto"
                 >
-                  <Lock className="size-4" aria-hidden="true" />
+                  <Lock className="size-4 shrink-0" aria-hidden="true" />
                   <span>Lock Now</span>
                 </button>
               </li>
@@ -156,9 +158,9 @@ export default function Navbar() {
                   type="button"
                   disabled={signingOut}
                   onClick={handleLogout}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-rose-400/70 hover:text-rose-200 disabled:opacity-60 md:w-auto"
+                  className="inline-flex min-h-11 w-full whitespace-nowrap items-center justify-center gap-1.5 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:border-rose-400/70 hover:text-rose-200 disabled:opacity-60 xl:w-auto"
                 >
-                  <LogOut className="size-4" aria-hidden="true" />
+                  <LogOut className="size-4 shrink-0" aria-hidden="true" />
                   <span>{signingOut ? "Signing Out..." : "Sign Out"}</span>
                 </button>
               </li>

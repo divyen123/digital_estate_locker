@@ -6,14 +6,20 @@ import ActiveSessionsPage from "../pages/ActiveSessionsPage";
 import AppLockSettingsPage from "../pages/AppLockSettingsPage";
 import AssetDetailPage from "../pages/AssetDetailPage";
 import AssetFormPage from "../pages/AssetFormPage";
+import ContactDetailPage from "../pages/ContactDetailPage";
 import DashboardPage from "../pages/DashboardPage";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
+import InvitationResponsePage from "../pages/InvitationResponsePage";
+import InviteContactPage from "../pages/InviteContactPage";
 import LandingPage from "../pages/LandingPage";
 import LoginPage from "../pages/LoginPage";
 import NotFoundPage from "../pages/NotFoundPage";
+import RecipientKeyPage from "../pages/RecipientKeyPage";
+import RecoverySharingPage from "../pages/RecoverySharingPage";
 import RegisterPage from "../pages/RegisterPage";
 import ResetPasswordPage from "../pages/ResetPasswordPage";
 import SecuritySettingsPage from "../pages/SecuritySettingsPage";
+import TrustedContactsPage from "../pages/TrustedContactsPage";
 import TrustedDevicesPage from "../pages/TrustedDevicesPage";
 import VaultDashboardPage from "../pages/VaultDashboardPage";
 import VaultSettingsPage from "../pages/VaultSettingsPage";
@@ -170,6 +176,71 @@ export default function AppRoutes() {
               <AppLockGate>
                 <VaultAccessGate>
                   <VaultSettingsPage />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/invitations/respond"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <InvitationResponsePage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/recovery-key"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <RecipientKeyPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/contacts"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <TrustedContactsPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/contacts/invite"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <InviteContactPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/contacts/:contactId"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <ContactDetailPage />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/recovery"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <RecoverySharingPage />
                 </VaultAccessGate>
               </AppLockGate>
             </ProtectedRoute>

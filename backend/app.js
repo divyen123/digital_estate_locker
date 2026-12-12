@@ -8,7 +8,10 @@ import { getAllowedOrigins, getSecurityConfig } from "./config/security.js";
 import { createAppLockController } from "./controllers/appLockController.js";
 import { createAssetController } from "./controllers/assetController.js";
 import { createAuthController } from "./controllers/authController.js";
+import { createRecipientKeyController } from "./controllers/recipientKeyController.js";
+import { createRecoveryController } from "./controllers/recoveryController.js";
 import { createSecurityController } from "./controllers/securityController.js";
+import { createTrustedContactController } from "./controllers/trustedContactController.js";
 import { createVaultController } from "./controllers/vaultController.js";
 import {
   createCsrfProtection,
@@ -26,7 +29,10 @@ import { createAppLockRoutes } from "./routes/appLockRoutes.js";
 import { createAssetRoutes } from "./routes/assetRoutes.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
+import { createRecipientKeyRoutes } from "./routes/recipientKeyRoutes.js";
+import { createRecoveryRoutes } from "./routes/recoveryRoutes.js";
 import { createSecurityRoutes } from "./routes/securityRoutes.js";
+import { createTrustedContactRoutes } from "./routes/trustedContactRoutes.js";
 import { createVaultRoutes } from "./routes/vaultRoutes.js";
 import { createLocalVaultStorage } from "./services/vaultStorageService.js";
 import { AppError } from "./utils/AppError.js";
@@ -139,6 +145,13 @@ export function createApp({
     securityConfig,
     vaultStorage: activeVaultStorage,
   });
+  const trustedContactController = createTrustedContactController({
+    securityConfig,
+  });
+  const recipientKeyController = createRecipientKeyController();
+  const recoveryController = createRecoveryController({
+    securityConfig,
+  });
 
   // Phase 1 health routes
   app.use("/api/health", healthRoutes);
@@ -196,6 +209,43 @@ export function createApp({
       controller: assetController,
       securityConfig,
       requireAuth,
+      requireVaultUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  // Phase 5 Trusted Contacts, Recipient Public Keys, and Shamir Recovery Share Sets
+  app.use(
+    "/api/trusted-contacts",
+    createTrustedContactRoutes({
+      controller: trustedContactController,
+      requireAuth,
+      requireAppUnlock,
+      requireVaultUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  app.use(
+    "/api/keys",
+    createRecipientKeyRoutes({
+      controller: recipientKeyController,
+      requireAuth,
+      requireAppUnlock,
+      requireVaultUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  app.use(
+    "/api/recovery",
+    createRecoveryRoutes({
+      controller: recoveryController,
+      requireAuth,
+      requireAppUnlock,
       requireVaultUnlock,
       csrfProtection: doubleCsrfProtection,
       rateLimiters,

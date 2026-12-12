@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "node --watch --watch-path=config --watch-path=controllers --watch-path=middleware --watch-path=models --watch-path=routes --watch-path=services --watch-path=utils --watch-path=app.js --watch-path=server.js server.js",
     "start": "node server.js",
-    "test": "node --test tests/phase2.test.js tests/phase3.test.js tests/phase4.test.js",
+    "test": "node --test tests/phase2.test.js tests/phase3.test.js tests/phase4.test.js tests/phase5.test.js",
     "lint": "eslint ."
   },
   "dependencies": {
@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "eslint": "^10.16.0"
+    "eslint": "^10.16.0",
+    "shamir-secret-sharing": "^0.0.4"
   }
 }

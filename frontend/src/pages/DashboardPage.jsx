@@ -24,22 +24,8 @@ import { formatDateTime } from "../utils/dateFormat";
 
 const UPCOMING_ROADMAP_MODULES = [
   {
-    title: "Trusted Contacts & Quorum",
-    status: "Planned · Phase 5",
-    detail:
-      "Verified contact invitations, role separation, and emergency approval rules.",
-    icon: Users,
-  },
-  {
-    title: "Shamir Key Shares",
-    status: "Planned · Phase 5",
-    detail:
-      "Threshold secret splitting of the Vault Master Key across custodians with zero single-point exposure.",
-    icon: KeyRound,
-  },
-  {
     title: "Dead-Man's Switch",
-    status: "Planned · Phase 5",
+    status: "Planned · Future Phase",
     detail:
       "Liveness check-in cadence, escalating warnings, grace period, and cooling-off veto.",
     icon: TimerReset,
@@ -370,6 +356,50 @@ export default function DashboardPage() {
         </dl>
       </section>
 
+      {/* Phase 5 Trusted Contacts & Shamir Recovery Setup */}
+      <section
+        aria-labelledby="trusted-contacts-dashboard-heading"
+        className="estate-card rounded-2xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-emerald-bright)]">
+              Phase 5 · Trusted Contacts &amp; Shamir Key Sharing
+            </p>
+            <h2
+              id="trusted-contacts-dashboard-heading"
+              className="text-lg font-semibold text-[var(--text-primary)]"
+            >
+              Estate Contacts &amp; Threshold Key Distribution
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to="/contacts"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
+            >
+              <Users className="size-4" aria-hidden="true" />
+              <span>Trusted Contacts</span>
+            </Link>
+            <Link
+              to="/recovery"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-emerald-400"
+            >
+              <KeyRound className="size-4" aria-hidden="true" />
+              <span>Key Sharing &amp; Thresholds</span>
+            </Link>
+          </div>
+        </div>
+
+        <p className="text-sm text-[var(--text-secondary)]">
+          Invite verified trusted contacts, separate contact permissions across
+          Emergency Contacts and Recovery Participants, verify ECDH P-256 recipient
+          public keys, and divide your Vault Master Key via client-side Shamir&apos;s
+          Secret Sharing (default 3-of-5 quorum).
+        </p>
+      </section>
+
       <section aria-labelledby="roadmap-modules-heading" className="space-y-4">
         <div className="space-y-1">
           <h2
@@ -379,8 +409,8 @@ export default function DashboardPage() {
             Upcoming Estate Continuity Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Scheduled for Phase 5+. Trusted Contacts, Shamir shares, and
-            Dead-Man&apos;s Switch remain intentionally inactive during Phase 4.
+            Scheduled for future phases. Dead-Man&apos;s Switch check-ins and
+            automated inheritance release remain intentionally inactive during Phase 5.
           </p>
         </div>
 

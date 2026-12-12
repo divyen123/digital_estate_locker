@@ -25,7 +25,10 @@ export default function LoginPage() {
   const location = useLocation();
   const { setAuthenticatedUser } = useAuth();
 
-  const redirectTo = location.state?.from?.pathname || "/dashboard";
+  const fromLocation = location.state?.from;
+  const redirectTo = fromLocation?.pathname
+    ? `${fromLocation.pathname}${fromLocation.search || ""}`
+    : "/dashboard";
   const statusNotice = location.state?.notice || "";
 
   useEffect(() => {

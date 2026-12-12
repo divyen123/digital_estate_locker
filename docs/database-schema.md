@@ -4,7 +4,8 @@
 > - **Implemented in Phase 2:** `User` (`users`), `TrustedDevice` (`trusteddevices`), `PendingDeviceVerification` (`pendingdeviceverifications`), and MongoDB-backed `sessions` (`connect-mongo`).
 > - **Implemented in Phase 3:** `AppLockSettings` (`applocksettings`), `PasskeyCredential` (`passkeycredentials`), `WebAuthnChallenge` (`webauthnchallenges`), and `AppUnlockGrant` (`appunlockgrants`).
 > - **Implemented in Phase 4:** `Vault` (`vaults`), `DigitalAsset` (`digitalassets`), and `VaultFile` (`vaultfiles`).
-> - **Planned for Future Phases:** `TrustedContacts`, `KeyShares`, `CheckIns`, `EmergencyCases`, and `AuditLogs`.
+> - **Implemented in Phase 5:** `ContactInvitation` (`contactinvitations`), `TrustedContact` (`trustedcontacts`), `RecipientPublicKey` (`recipientpublickeys`), `RecipientKeyChallenge` (`recipientkeychallenges`), `RecoveryConfiguration` (`recoveryconfigurations`), `KeyShareSet` (`keysharesets`), `EncryptedKeyShare` (`encryptedkeyshares`), and `TrustedContactAuditLog` (`trustedcontactauditlogs`).
+> - **Planned for Future Phases:** `CheckIns` and `EmergencyCases`.
 
 ## Implemented Collections (Phase 2)
 
@@ -167,12 +168,97 @@
 
 ---
 
+## Implemented Collections (Phase 5)
+
+### 12. `contactinvitations` (`backend/models/ContactInvitation.js`)
+- `_id`: ObjectId
+- `ownerUserId`: ObjectId (ref `User`, indexed)
+- `invitedEmail`: String (lowercase, trimmed, max 254 chars)
+- `contactName`: String (2–100 chars)
+- `relationship`: String (optional, max 80)
+- `personalNote`: String (optional, max 500)
+- `assignedRole`: Enum (`"trusted_contact"`, `"recovery_participant"`, `"emergency_contact"`)
+- `status`: Enum (`"pending"`, `"accepted"`, `"declined"`, `"expired"`, `"revoked"`)
+- `tokenHash`: String (SHA-256 hex digest, `select: false`; partial unique index `uniq_pending_invitation_token_hash` where `tokenHash: { $type: "string" }`)
+- `expiresAt`: Date (single-use TTL + explicit app-level check)
+- `resendCount`, `lastSentAt`, `acceptedByUserId`, `respondedAt`, `revokedAt`
+- Indexes: `{ ownerUserId: 1, invitedEmail: 1 }` partial unique where `{ status: "pending" }`; `{ ownerUserId: 1, createdAt: -1 }`; `{ invitedEmail: 1, status: 1 }`.
+
+### 13. `trustedcontacts` (`backend/models/TrustedContact.js`)
+- `_id`: ObjectId
+- `ownerUserId`: ObjectId (ref `User`)
+- `contactUserId`: ObjectId (ref `User`)
+- `invitationId`: ObjectId (ref `ContactInvitation`)
+- `displayName`, `contactEmail`, `relationship`, `personalNote`
+- `role`: Enum (`"trusted_contact"`, `"recovery_participant"`, `"emergency_contact"`)
+- `status`: Enum (`"active"`, `"removed"`)
+- `verifiedAt`, `roleUpdatedAt`, `removedAt`
+- Indexes: `{ ownerUserId: 1, contactUserId: 1 }` unique partial where `{ status: "active" }`; `{ ownerUserId: 1, status: 1, role: 1 }`; `{ contactUserId: 1, status: 1 }`.
+
+### 14. `recipientpublickeys` (`backend/models/RecipientPublicKey.js`)
+- `_id`: ObjectId
+- `userId`: ObjectId (ref `User`)
+- `keyAlgorithm`: Enum (`"ECDH-P256"`)
+- `publicKeySpkiB64`: String (Base64 SPKI ASN.1 key)
+- `keyFingerprint`: String (64-hex SHA-256 digest)
+- `wrappedPrivateKey`: String (Argon2id + AES-256-GCM wrapped PKCS8 envelope encrypted strictly by recipient browser; never plaintext)
+- `wrappingSalt`, `wrappingIV`, `kdfAlgorithm`, `kdfParameters`
+- `keyVersion`: Number (monotonic >= 1)
+- `possessionVerifiedAt`: Date
+- `status`: Enum (`"active"`, `"superseded"`, `"revoked"`)
+- Indexes: `uniq_active_recipient_key_per_user` partial unique on `{ userId: 1 }` where `{ status: "active" }`; `{ userId: 1, keyVersion: -1 }`.
+
+### 15. `recipientkeychallenges` (`backend/models/RecipientKeyChallenge.js`)
+- `_id`: ObjectId
+- `userId`: ObjectId (ref `User`)
+- `publicKeySpkiB64`, `keyFingerprint`
+- `challengeSecretHash`: String (SHA-256 hash of server ephemeral ECDH possession nonce, `select: false`)
+- `expiresAt`: Date (5-min TTL index + explicit comparison)
+- `consumedAt`: Date | null (atomically consumed single-use)
+
+### 16. `recoveryconfigurations` (`backend/models/RecoveryConfiguration.js`)
+- `_id`: ObjectId
+- `ownerUserId`: ObjectId (unique index), `vaultId`: ObjectId (unique index)
+- `requiredThreshold`: Number (default `3`, min `2`, max `12`)
+- `totalParticipants`: Number (default `5`, min `2`, max `12`)
+- `participantContactIds`: `[ObjectId]` (ref `TrustedContact`)
+- `activeShareSetId`: ObjectId | null (ref `KeyShareSet`)
+- `needsRegeneration`: Boolean
+- `lastConfiguredAt`: Date
+
+### 17. `keysharesets` (`backend/models/KeyShareSet.js`)
+- `_id`: ObjectId (pre-allocated `shareSetId` for client share AAD binding)
+- `ownerUserId`, `vaultId`
+- `vaultKeyVersion`, `threshold`, `totalShares`
+- `participantRefs`: `[{ trustedContactId, contactUserId, shareIndex, recipientKeyVersion, recipientKeyFingerprint }]`
+- `status`: Enum (`"active"`, `"superseded"`, `"revoked"`)
+- `revocationReason`, `revokedAt`
+- Indexes: `uniq_active_share_set_per_owner` partial unique on `{ ownerUserId: 1 }` where `{ status: "active" }`; `{ ownerUserId: 1, createdAt: -1 }`.
+
+### 18. `encryptedkeyshares` (`backend/models/EncryptedKeyShare.js`)
+- `_id`: ObjectId
+- `ownerUserId`, `vaultId`, `shareSetId`, `trustedContactId`, `recipientUserId`, `recipientPublicKeyId`
+- `recipientKeyVersion`, `recipientKeyFingerprint`, `vaultKeyVersion`, `shareIndex`
+- `ephemeralPublicKeySpkiB64`: String (sender ephemeral ECDH P-256 SPKI)
+- `encryptedShareCiphertext`: String (Base64 AES-256-GCM ciphertext of Shamir share bytes; zero plaintext)
+- `encryptionIV`: String (Base64 12-byte unique IV)
+- `encryptionAlgorithm`: Enum (`"ECDH-P256+HKDF-SHA256+AES-256-GCM"`)
+- `encryptionVersion`: Number (`1`)
+- `status`: Enum (`"active"`, `"superseded"`, `"revoked"`)
+- Indexes: unique `{ shareSetId: 1, recipientUserId: 1 }`; unique `{ shareSetId: 1, shareIndex: 1 }`; `{ recipientUserId: 1, status: 1 }`.
+
+### 19. `trustedcontactauditlogs` (`backend/models/TrustedContactAuditLog.js`)
+- `_id`: ObjectId
+- `ownerUserId`, `actorUserId`, `actorRole` (`"owner"`, `"contact"`, `"recipient_user"`, `"system"`)
+- `eventType` (13 audited lifecycle events)
+- `targetContactId`, `targetInvitationId`, `targetShareSetId`
+- `outcome` (`"success"`, `"rejected"`), `details` (bounded safe string, zero secrets), `createdAt`
+
+---
+
 ## Planned Collections (Future Phases — Not Yet Implemented)
 
 | Collection | Primary Purpose | Target Phase |
 | :--- | :--- | :--- |
-| `TrustedContacts` | Designated emergency contacts, roles, verification status | Phase 5+ |
-| `KeyShares` | Shamir's Secret Sharing fragments bound to recovery policies | Phase 5+ |
 | `CheckIns` | Owner liveness check-in history, due dates, grace periods | Future Phase |
-| `EmergencyCases` | Triggered incapacity/death/lost-device workflows and quorum approvals | Future Phase |
-| `AuditLogs` | Append-only security & access event log | Future Phase |
+| `EmergencyCases` | Triggered incapacity/death/lost-device workflows, quorum approvals, and release | Future Phase |

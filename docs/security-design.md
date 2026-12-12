@@ -21,9 +21,10 @@
 | AES-256-GCM client-side vault encryption (`Vault`, `DigitalAsset`, `VaultFile`) | **Implemented** | Phase 4 |
 | Separate Vault Passphrase Argon2id (`hash-wasm`) key wrapping & rewrap rotation | **Implemented** | Phase 4 |
 | Private encrypted document uploads (magic bytes, ciphertext disk blobs, `nosniff`) | **Implemented** | Phase 4 |
-| Shamir's Secret Sharing (`t-of-n` threshold splitting) | *Planned* | Future Phase |
-| Trusted-contact verification & quorum workflow | *Planned* | Future Phase |
-| Dead-Man's Switch safeguards & cooling-off period | *Planned* | Future Phase |
+| Shamir's Secret Sharing (`t-of-n` threshold client-side splitting via `shamir-secret-sharing`) | **Implemented** | Phase 5 |
+| Trusted-contact invitations, role permissions & immutable audit logs | **Implemented** | Phase 5 |
+| Verified ECDH P-256 recipient public-key PKI & ECIES share wrapping | **Implemented** | Phase 5 |
+| Dead-Man's Switch safeguards, cooling-off period & emergency release | *Planned* | Future Phase |
 
 ---
 
@@ -57,9 +58,15 @@
    - Plaintext asset names, fields, filenames, passphrases, and raw VMK bytes are never sent to the API or persisted in MongoDB; active RAM keys and decrypted caches are purged alongside Object URL revocation whenever Vault locks, App Lock locks/expires, the page reloads, or the user logs out.
    - Vault routes strictly require both an authenticated Phase 2 session (`requireAuth`) and an enabled, currently unlocked Phase 3 App Lock (`requireVaultUnlock`).
 
+7. **Trusted Contacts, Verified ECDH PKI & Client-Side Shamir Key Sharing (`recipientKeyService.js`, `shamirShareService.js`, `trustedContactController.js`, `recipientKeyController.js`, `recoveryController.js`):**
+   - Invitation tokens use 256-bit `crypto.randomBytes`, persist solely as SHA-256 hashes under a partial unique index, expire cleanly, enforce single-use atomic consumption, and verify that the authenticated account email strictly matches `invitedEmail`.
+   - Role permissions (`trusted_contact`, `recovery_participant`, `emergency_contact`) are enforced strictly server-side; contacts cannot modify their own roles, emergency contacts are blocked from share retrieval, and unrelated accounts are completely isolated.
+   - Each recovery participant generates an ECDH P-256 keypair inside their browser, verifies possession against an ephemeral server ECDH + HKDF-SHA256 + AES-256-GCM challenge, and Argon2id-wraps their PKCS8 private key prior to backup storage (zero plaintext private keys touch the backend).
+   - Vault owners split their in-RAM VMK via `shamir-secret-sharing` (`t`-of-`n`, default **3-of-5**, minimum threshold `2`) and encrypt each share strictly to its intended recipient's ECDH public key using single-use ephemeral ECDH + HKDF-SHA256 + AES-256-GCM with AAD binding `vaultId`, `ownerUserId`, `recipientUserId`, `recipientKeyFingerprint`, `shareSetId`, `shareIndex`, and `vaultKeyVersion`.
+   - Contact removals, participant role demotions, recipient key rotations, or threshold changes automatically invalidate active share sets and require full share regeneration. All operations append zero-secret entries to `TrustedContactAuditLog`.
+
 ---
 
 ## 3. Planned Security Controls (Future Phases)
 
-- **Shamir's Secret Sharing & Trusted Contacts:** Threshold $t$-of-$n$ recovery shares wrapping/recovering the existing Phase 4 VMK across verified custodians without modifying encrypted asset records.
-- **Dead-Man's Switch Safeguards:** Multi-stage reminders, grace periods, mandatory cooling-off timers, owner veto rights, and quorum verification.
+- **Dead-Man's Switch Safeguards & Controlled Emergency Release:** Multi-stage liveness reminders, grace periods, mandatory cooling-off timers, owner veto rights, quorum verification, and post-approval threshold VMK reconstruction & release.
