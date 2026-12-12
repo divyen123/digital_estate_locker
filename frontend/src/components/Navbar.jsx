@@ -13,6 +13,7 @@ const GUEST_NAV_ITEMS = [
 const AUTH_NAV_ITEMS = [
   { to: "/", label: "Overview", end: true },
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/vault", label: "Vault" },
   { to: "/security", label: "Security", end: true },
   { to: "/security/app-lock", label: "App Lock" },
   { to: "/security/sessions", label: "Sessions" },

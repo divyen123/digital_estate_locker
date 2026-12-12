@@ -6,8 +6,10 @@ import helmet from "helmet";
 import morgan from "morgan";
 import { getAllowedOrigins, getSecurityConfig } from "./config/security.js";
 import { createAppLockController } from "./controllers/appLockController.js";
+import { createAssetController } from "./controllers/assetController.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createSecurityController } from "./controllers/securityController.js";
+import { createVaultController } from "./controllers/vaultController.js";
 import {
   createCsrfProtection,
   validateOrigin,
@@ -15,22 +17,32 @@ import {
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
 import { createRateLimiters } from "./middleware/rateLimiters.js";
-import { requireAppUnlock } from "./middleware/requireAppUnlock.js";
+import {
+  requireAppUnlock,
+  requireVaultUnlock,
+} from "./middleware/requireAppUnlock.js";
 import { createRequireAuth } from "./middleware/requireAuth.js";
 import { createAppLockRoutes } from "./routes/appLockRoutes.js";
+import { createAssetRoutes } from "./routes/assetRoutes.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import { createSecurityRoutes } from "./routes/securityRoutes.js";
+import { createVaultRoutes } from "./routes/vaultRoutes.js";
+import { createLocalVaultStorage } from "./services/vaultStorageService.js";
 import { AppError } from "./utils/AppError.js";
 
 /**
  * Constructs and configures the Express application with security headers,
  * origin-restricted credentialed CORS, MongoDB-backed sessions, CSRF protection,
- * rate limiters, and Phase 1–2 API routes.
+ * rate limiters, and Phase 1–4 API routes.
  *
- * @param {{ sessionStore?: session.Store | null, rateLimitOverrides?: Record<string, number> }} [options]
+ * @param {{ sessionStore?: session.Store | null, rateLimitOverrides?: Record<string, number>, vaultStorage?: ReturnType<typeof createLocalVaultStorage> }} [options]
  */
-export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {}) {
+export function createApp({
+  sessionStore = null,
+  rateLimitOverrides = {},
+  vaultStorage = null,
+} = {}) {
   const app = express();
   const securityConfig = getSecurityConfig();
 
@@ -67,6 +79,13 @@ export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {})
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-App-Unlock-Token"],
+      exposedHeaders: [
+        "X-File-Encryption-IV",
+        "X-File-Name-IV",
+        "X-Encrypted-File-Name",
+        "X-File-Mime-Type",
+        "X-Encryption-Version",
+      ],
     })
   );
 
@@ -113,6 +132,13 @@ export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {})
   const appLockController = createAppLockController({
     securityConfig,
   });
+  const activeVaultStorage =
+    vaultStorage || createLocalVaultStorage(securityConfig.vault.storageDir);
+  const vaultController = createVaultController();
+  const assetController = createAssetController({
+    securityConfig,
+    vaultStorage: activeVaultStorage,
+  });
 
   // Phase 1 health routes
   app.use("/api/health", healthRoutes);
@@ -146,6 +172,31 @@ export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {})
       controller: appLockController,
       requireAuth,
       requireAppUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  // Phase 4 encrypted Digital Asset Vault & document routes
+  app.use(
+    "/api/vault",
+    createVaultRoutes({
+      controller: vaultController,
+      requireAuth,
+      requireAppUnlock,
+      requireVaultUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  app.use(
+    "/api/assets",
+    createAssetRoutes({
+      controller: assetController,
+      securityConfig,
+      requireAuth,
+      requireVaultUnlock,
       csrfProtection: doubleCsrfProtection,
       rateLimiters,
     })

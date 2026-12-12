@@ -52,23 +52,23 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "vault",
     title: "Encrypted Digital Asset Vault",
-    phase: "Planned · Phase 4",
+    phase: "Active · Phase 4",
     description:
-      "Zero-knowledge-oriented asset records sealed with AES-256-GCM authenticated encryption and strict access policies.",
+      "Client-side AES-256-GCM asset records & encrypted documents wrapped with an Argon2id Vault Passphrase.",
     icon: FileKey2,
   },
   {
     id: "subscriptions",
     title: "Digital Account & Subscription Registry",
-    phase: "Planned · Phase 4",
+    phase: "Active · Phase 4",
     description:
-      "Organize banking portals, domains, cloud drives, crypto hardware instructions, and recurring obligations in one structured index.",
+      "Organize banking portals, domains, cloud drives, insurance policies, and subscriptions across 12 encrypted categories.",
     icon: Layers,
   },
   {
     id: "contacts",
     title: "Trusted-Contact Quorum",
-    phase: "Planned · Phase 4",
+    phase: "Planned · Phase 5",
     description:
       "Assign verifiers, executors, and beneficiaries with distinct roles so no single contact gains unchecked authority.",
     icon: Users,
@@ -84,7 +84,7 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "shamir",
     title: "Shamir's Secret Sharing",
-    phase: "Planned · Phase 4",
+    phase: "Planned · Phase 5",
     description:
       "Split vault recovery keys into threshold fragments (e.g., 2-of-3) across trusted custodians so partial shares reveal zero secrets.",
     icon: KeyRound,

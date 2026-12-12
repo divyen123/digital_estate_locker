@@ -1,4 +1,10 @@
 import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const BACKEND_ROOT = path.resolve(__dirname, "..");
 
 let ephemeralDevSessionSecret = null;
 let warnedMissingDevSecret = false;
@@ -114,6 +120,45 @@ export function getWebAuthnConfig() {
   };
 }
 
+export const VAULT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB plaintext cap
+export const VAULT_ENCRYPTION_OVERHEAD_BYTES = 4096;
+export const VAULT_ALLOWED_MIME_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "text/plain",
+  "text/csv",
+  "application/json",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+
+/**
+ * Returns private vault file storage & ciphertext size limits.
+ */
+export function getVaultConfig() {
+  const rawDir = (process.env.VAULT_STORAGE_DIR || "./storage/vault").trim();
+  const storageDir = path.isAbsolute(rawDir)
+    ? path.resolve(rawDir)
+    : path.resolve(BACKEND_ROOT, rawDir);
+
+  const parsedMaxBytes = Number(process.env.VAULT_MAX_FILE_SIZE_BYTES);
+  const maxPlaintextFileBytes =
+    Number.isFinite(parsedMaxBytes) &&
+    parsedMaxBytes >= 1024 &&
+    parsedMaxBytes <= 25 * 1024 * 1024
+      ? parsedMaxBytes
+      : VAULT_MAX_FILE_SIZE_BYTES;
+
+  return {
+    storageDir,
+    maxPlaintextFileBytes,
+    maxEncryptedFileBytes:
+      maxPlaintextFileBytes + VAULT_ENCRYPTION_OVERHEAD_BYTES,
+    allowedMimeTypes: VAULT_ALLOWED_MIME_TYPES,
+  };
+}
+
 /**
  * Returns normalized cookie names, TTLs, and security flags for the current environment.
  */
@@ -147,6 +192,7 @@ export function getSecurityConfig() {
     deviceTrustMaxAge,
     appLockDefaultInactivityMs,
     webauthn: getWebAuthnConfig(),
+    vault: getVaultConfig(),
     cookieNames: {
       session: isProduction ? "__Host-dep.sid" : "dep.sid",
       csrf: isProduction ? "__Host-dep.csrf" : "dep.csrf",

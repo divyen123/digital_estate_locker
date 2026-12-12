@@ -37,7 +37,7 @@ export default function LandingPage() {
               className="status-pulse size-2 rounded-full bg-[var(--accent-emerald-bright)]"
               aria-hidden="true"
             />
-            <span>Phase 3 App Lock &amp; Account Security Active</span>
+            <span>Phase 4 Digital Asset Vault Active</span>
           </div>
 
           <h1
@@ -174,13 +174,13 @@ export default function LandingPage() {
                 className="size-5 text-[var(--accent-emerald-bright)]"
                 aria-hidden="true"
               />
-              <span>Phase 3 Security Scope</span>
+              <span>Phase 4 Security Scope</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Active now: Argon2id accounts, email verification, MongoDB
-              server-side sessions, CSRF protection, unrecognized-device email
-              OTP, WebAuthn biometric passkeys, 6-digit PIN App Lock, 5-minute
-              inactivity lock, and session/device management.
+              Active now: Argon2id accounts, MongoDB sessions, CSRF protection,
+              device OTP, WebAuthn biometric passkeys, 6-digit PIN App Lock, and
+              client-side AES-256-GCM encrypted Digital Asset Vault &amp;
+              documents.
             </p>
           </div>
         </div>
@@ -202,9 +202,9 @@ export default function LandingPage() {
             Security &amp; Inheritance Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)] sm:text-base">
-            Phase 2 authentication and Phase 3 App Lock (WebAuthn passkeys &amp;
-            6-digit PIN) are active; vault encryption and inheritance subsystems
-            follow in later phases.
+            Phase 2 authentication, Phase 3 App Lock, and Phase 4 AES-256-GCM
+            encrypted Digital Asset Vault are active; Trusted Contacts, Shamir
+            shares, and Dead-Man&apos;s Switch follow in later phases.
           </p>
         </div>
 

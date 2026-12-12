@@ -18,10 +18,12 @@
 | Six-digit PIN App Lock fallback (Argon2id + progressive cooldowns) | **Implemented** | Phase 3 |
 | Backend-enforced `AppUnlockGrant` (`requireAppUnlock`, inactivity & manual lock) | **Implemented** | Phase 3 |
 | Recent password re-authentication (`requireRecentAuth`) | **Implemented** | Phase 3 |
-| AES-256-GCM vault asset encryption | *Planned* | Phase 4 |
-| Shamir's Secret Sharing (`t-of-n` threshold splitting) | *Planned* | Phase 4 |
-| Trusted-contact verification & quorum workflow | *Planned* | Phase 4–5 |
-| Dead-Man's Switch safeguards & cooling-off period | *Planned* | Phase 5 |
+| AES-256-GCM client-side vault encryption (`Vault`, `DigitalAsset`, `VaultFile`) | **Implemented** | Phase 4 |
+| Separate Vault Passphrase Argon2id (`hash-wasm`) key wrapping & rewrap rotation | **Implemented** | Phase 4 |
+| Private encrypted document uploads (magic bytes, ciphertext disk blobs, `nosniff`) | **Implemented** | Phase 4 |
+| Shamir's Secret Sharing (`t-of-n` threshold splitting) | *Planned* | Future Phase |
+| Trusted-contact verification & quorum workflow | *Planned* | Future Phase |
+| Dead-Man's Switch safeguards & cooling-off period | *Planned* | Future Phase |
 
 ---
 
@@ -48,10 +50,16 @@
 5. **Lifecycle & Revocation Coupling (`authController.js`, `securityController.js`):**
    - Password reset, global session revocation, individual session revocation, remote trusted-device revocation, current trusted-device revocation, and logout revoke matching `AppUnlockGrant` records so unlock grants can never outlive their parent session or trust boundary.
 
+6. **Zero-Plaintext Digital Asset Vault (`vaultKeyService.js`, `vaultCryptoService.js`, `vaultController.js`, `assetController.js`):**
+   - A cryptographically random 256-bit Vault Master Key (`VMK`) is generated strictly in the browser via `crypto.getRandomValues` and wrapped with a non-extractable AES-256-GCM wrapping key derived from a separate Vault Passphrase via `hash-wasm` Argon2id (`memoryCost: 65536` KiB / 64 MiB, `timeCost: 3`, `parallelism: 1`, `hashLength: 32`, unique random salt).
+   - Server pre-allocates `assetId` and `fileId` values signed with HMAC-SHA256 (`allocationToken`) so Web Crypto AES-256-GCM encryption binds every title, payload JSON, encrypted filename, and uploaded file binary using strict Additional Authenticated Data (`AAD`) tying ciphertexts to owner `userId`, record ID, and version.
+   - Distinct CSPRNG 96-bit IVs are enforced per field (`titleIV !== encryptionIV`, `fileNameIV !== encryptionIV`) and validated on the backend.
+   - Plaintext asset names, fields, filenames, passphrases, and raw VMK bytes are never sent to the API or persisted in MongoDB; active RAM keys and decrypted caches are purged alongside Object URL revocation whenever Vault locks, App Lock locks/expires, the page reloads, or the user logs out.
+   - Vault routes strictly require both an authenticated Phase 2 session (`requireAuth`) and an enabled, currently unlocked Phase 3 App Lock (`requireVaultUnlock`).
+
 ---
 
-## 3. Planned Security Controls (Phases 4–5)
+## 3. Planned Security Controls (Future Phases)
 
-- **AES-256-GCM Encryption (Phase 4):** Authenticated encryption with per-record 96-bit IVs and AAD binding ciphertext to `ownerId`, `assetId`, and `keyVersion`.
-- **Shamir's Secret Sharing & Trusted Contacts (Phase 4):** Threshold $t$-of-$n$ recovery shares distributed across verified custodians.
-- **Dead-Man's Switch Safeguards (Phase 5):** Multi-stage reminders, grace periods, mandatory cooling-off timers, owner veto rights, and quorum verification.
+- **Shamir's Secret Sharing & Trusted Contacts:** Threshold $t$-of-$n$ recovery shares wrapping/recovering the existing Phase 4 VMK across verified custodians without modifying encrypted asset records.
+- **Dead-Man's Switch Safeguards:** Multi-stage reminders, grace periods, mandatory cooling-off timers, owner veto rights, and quorum verification.

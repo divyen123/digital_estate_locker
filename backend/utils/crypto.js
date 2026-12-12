@@ -67,3 +67,18 @@ export function timingSafeEqualHex(leftHex, rightHex) {
 
   return crypto.timingSafeEqual(leftBuf, rightBuf);
 }
+
+/**
+ * Generates an HMAC-SHA256 hex signature over structured server allocation payloads
+ * (binding pre-allocated asset/file IDs cleanly to the authenticated owner).
+ *
+ * @param {string} secret
+ * @param {string} payload
+ * @returns {string}
+ */
+export function signAllocationPayload(secret, payload) {
+  return crypto
+    .createHmac("sha256", String(secret))
+    .update(String(payload))
+    .digest("hex");
+}

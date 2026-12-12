@@ -1,8 +1,11 @@
 import { Route, Routes } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
 import AppLockGate from "../components/AppLockGate";
+import VaultAccessGate from "../components/VaultAccessGate";
 import ActiveSessionsPage from "../pages/ActiveSessionsPage";
 import AppLockSettingsPage from "../pages/AppLockSettingsPage";
+import AssetDetailPage from "../pages/AssetDetailPage";
+import AssetFormPage from "../pages/AssetFormPage";
 import DashboardPage from "../pages/DashboardPage";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
 import LandingPage from "../pages/LandingPage";
@@ -12,6 +15,8 @@ import RegisterPage from "../pages/RegisterPage";
 import ResetPasswordPage from "../pages/ResetPasswordPage";
 import SecuritySettingsPage from "../pages/SecuritySettingsPage";
 import TrustedDevicesPage from "../pages/TrustedDevicesPage";
+import VaultDashboardPage from "../pages/VaultDashboardPage";
+import VaultSettingsPage from "../pages/VaultSettingsPage";
 import VerifyDevicePage from "../pages/VerifyDevicePage";
 import VerifyEmailPage from "../pages/VerifyEmailPage";
 import ProtectedRoute from "./ProtectedRoute";
@@ -93,6 +98,79 @@ export default function AppRoutes() {
             <ProtectedRoute>
               <AppLockGate>
                 <TrustedDevicesPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/vault"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <VaultDashboardPage />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/vault/assets"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <VaultDashboardPage />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/vault/assets/new"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <AssetFormPage mode="create" />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/vault/assets/:assetId"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <AssetDetailPage />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/vault/assets/:assetId/edit"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <AssetFormPage mode="edit" />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/vault/settings"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <VaultSettingsPage />
+                </VaultAccessGate>
               </AppLockGate>
             </ProtectedRoute>
           }

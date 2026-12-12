@@ -39,3 +39,6 @@ Thumbs.db
 *.swp
 *.swo
 coverage/
+
+# Phase 4 private local encrypted file storage
+backend/storage/

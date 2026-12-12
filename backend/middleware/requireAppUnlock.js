@@ -12,7 +12,7 @@ import {
  * @param {{ forceTouch?: boolean }} [options]
  */
 export function createRequireAppUnlock(options = {}) {
-  const { forceTouch = false } = options;
+  const { forceTouch = false, requireEnabled = false } = options;
 
   return async function requireAppUnlock(req, _res, next) {
     try {
@@ -22,6 +22,14 @@ export function createRequireAppUnlock(options = {}) {
 
       const settings = await getOrCreateAppLockSettings(req.user._id);
       if (!settings.enabled) {
+        if (requireEnabled) {
+          const err = new Error(
+            "Enable App Lock with a passkey or 6-digit PIN before setting up or accessing the Digital Asset Vault."
+          );
+          err.statusCode = 403;
+          err.code = "APP_LOCK_SETUP_REQUIRED";
+          return next(err);
+        }
         req.appLock = {
           enabled: false,
           unlocked: true,
@@ -55,3 +63,4 @@ export function createRequireAppUnlock(options = {}) {
 }
 
 export const requireAppUnlock = createRequireAppUnlock();
+export const requireVaultUnlock = createRequireAppUnlock({ requireEnabled: true });

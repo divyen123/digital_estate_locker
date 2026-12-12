@@ -17,30 +17,24 @@ import StatusAlert from "../components/StatusAlert";
 import { useApiHealth } from "../hooks/useApiHealth";
 import { useAppLock } from "../hooks/useAppLock";
 import { useAuth } from "../hooks/useAuth";
+import { useVault } from "../hooks/useVault";
 import { extractApiError } from "../services/api";
 import { fetchProtectedAppLockDemo } from "../services/appLockService";
 import { formatDateTime } from "../utils/dateFormat";
 
 const UPCOMING_ROADMAP_MODULES = [
   {
-    title: "Digital Asset Vault",
-    status: "Planned · Phase 4",
-    detail:
-      "Encrypted credential, subscription, and recovery directive storage (AES-256-GCM).",
-    icon: FileKey2,
-  },
-  {
     title: "Trusted Contacts & Quorum",
-    status: "Planned · Phase 4",
+    status: "Planned · Phase 5",
     detail:
       "Verified contact invitations, role separation, and emergency approval rules.",
     icon: Users,
   },
   {
     title: "Shamir Key Shares",
-    status: "Planned · Phase 4",
+    status: "Planned · Phase 5",
     detail:
-      "Threshold secret splitting across custodians with zero single-point key exposure.",
+      "Threshold secret splitting of the Vault Master Key across custodians with zero single-point exposure.",
     icon: KeyRound,
   },
   {
@@ -54,12 +48,14 @@ const UPCOMING_ROADMAP_MODULES = [
 
 /**
  * Authenticated workspace dashboard displaying verified account posture,
- * Phase 2 security controls, live system health, and Phase 3–5 roadmap.
+ * Phase 2 security controls, Phase 3 App Lock, Phase 4 Digital Asset Vault summary,
+ * live system health, and upcoming Phase 5 roadmap.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
   const { appLockStatus, isAppLockEnabled, unlockMethod, lockNow } =
     useAppLock();
+  const { isVaultInitialized, isVaultUnlocked, vaultStatus } = useVault();
   const health = useApiHealth();
   const [probeBusy, setProbeBusy] = useState(false);
   const [probeResult, setProbeResult] = useState(null);
@@ -115,6 +111,13 @@ export default function DashboardPage() {
             </button>
           ) : null}
           <Link
+            to="/vault"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2 text-sm font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-[#34d399]"
+          >
+            <FileKey2 className="size-4" aria-hidden="true" />
+            <span>Open Digital Asset Vault</span>
+          </Link>
+          <Link
             to="/security/app-lock"
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
           >
@@ -123,7 +126,7 @@ export default function DashboardPage() {
           </Link>
           <Link
             to="/security"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2 text-sm font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-[#34d399]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
           >
             <Shield className="size-4" aria-hidden="true" />
             <span>Security Settings</span>
@@ -298,6 +301,75 @@ export default function DashboardPage() {
         ) : null}
       </section>
 
+      {/* Phase 4 Encrypted Digital Asset Vault Summary */}
+      <section
+        aria-labelledby="vault-dashboard-heading"
+        className="estate-card rounded-2xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-emerald-bright)]">
+              Phase 4 · AES-256-GCM Digital Asset Vault
+            </p>
+            <h2
+              id="vault-dashboard-heading"
+              className="text-lg font-semibold text-[var(--text-primary)]"
+            >
+              Encrypted Asset &amp; Document Vault
+            </h2>
+          </div>
+
+          <Link
+            to="/vault"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-emerald-400"
+          >
+            <FileKey2 className="size-4" aria-hidden="true" />
+            <span>
+              {!isVaultInitialized
+                ? "Initialize Encrypted Vault"
+                : isVaultUnlocked
+                  ? "Browse Decrypted Assets"
+                  : "Unlock Vault"}
+            </span>
+          </Link>
+        </div>
+
+        <dl className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Vault Status
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {!isVaultInitialized ? (
+                <span className="text-amber-300">Not Initialized</span>
+              ) : isVaultUnlocked ? (
+                <span className="text-emerald-300">Unlocked in Memory</span>
+              ) : (
+                <span className="text-amber-200">
+                  Locked (Passphrase Needed)
+                </span>
+              )}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Stored Encrypted Assets
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {vaultStatus?.vaultSummary?.totalAssets ?? 0} encrypted records
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Cipher &amp; KDF Envelope
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              AES-256-GCM · Argon2id (Client-Side)
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       <section aria-labelledby="roadmap-modules-heading" className="space-y-4">
         <div className="space-y-1">
           <h2
@@ -307,8 +379,8 @@ export default function DashboardPage() {
             Upcoming Estate Continuity Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Scheduled for Phases 4–5. These future modules remain intentionally
-            inactive during Phase 3.
+            Scheduled for Phase 5+. Trusted Contacts, Shamir shares, and
+            Dead-Man&apos;s Switch remain intentionally inactive during Phase 4.
           </p>
         </div>
 

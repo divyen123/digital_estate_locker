@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   CheckCircle2,
+  FileKey2,
   Fingerprint,
   KeyRound,
   Laptop,
@@ -13,6 +14,7 @@ import {
 import StatusAlert from "../components/StatusAlert";
 import { useAppLock } from "../hooks/useAppLock";
 import { useAuth } from "../hooks/useAuth";
+import { useVault } from "../hooks/useVault";
 import { extractApiError } from "../services/api";
 import { requestPasswordReset } from "../services/authService";
 import { formatDateTime } from "../utils/dateFormat";
@@ -24,6 +26,7 @@ import { formatDateTime } from "../utils/dateFormat";
 export default function SecuritySettingsPage() {
   const { user, logout } = useAuth();
   const { appLockStatus, isAppLockEnabled, lockNow } = useAppLock();
+  const { isVaultInitialized, isVaultUnlocked, vaultStatus } = useVault();
   const navigate = useNavigate();
 
   const [resetMessage, setResetMessage] = useState("");
@@ -207,6 +210,36 @@ export default function SecuritySettingsPage() {
             className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-emerald-400"
           >
             Manage App Lock &amp; Passkeys
+          </Link>
+        </article>
+
+        <article className="estate-card flex flex-col justify-between gap-5 rounded-2xl p-6">
+          <div className="space-y-2.5">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
+              <FileKey2 className="size-5" aria-hidden="true" />
+            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+                Vault Keys &amp; Passphrase
+              </h2>
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-emerald-bright)]">
+                {!isVaultInitialized
+                  ? "Unset"
+                  : isVaultUnlocked
+                    ? "Unlocked"
+                    : "Locked"}
+              </span>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)]">
+              Client-side AES-256-GCM Master Key wrapped via Argon2id (
+              {vaultStatus?.vaultSummary?.totalAssets ?? 0} assets stored).
+            </p>
+          </div>
+          <Link
+            to="/vault/settings"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70 hover:text-[var(--accent-emerald-bright)]"
+          >
+            Manage Vault Passphrase
           </Link>
         </article>
 

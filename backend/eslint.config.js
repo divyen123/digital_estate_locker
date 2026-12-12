@@ -12,6 +12,8 @@ export default [
         console: "readonly",
         URL: "readonly",
         Buffer: "readonly",
+        Blob: "readonly",
+        FormData: "readonly",
         fetch: "readonly",
         setTimeout: "readonly",
         clearTimeout: "readonly",

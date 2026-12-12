@@ -39,6 +39,16 @@ export function errorHandler(err, _req, res, _next) {
     statusCode = 403;
     code = "EBADCSRFTOKEN";
     message = "Invalid or missing CSRF token. Refresh and try again.";
+  } else if (err.name === "MulterError") {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      statusCode = 413;
+      code = "FILE_TOO_LARGE";
+      message = "Uploaded encrypted file exceeds the maximum allowed size limit.";
+    } else {
+      statusCode = 400;
+      code = "FILE_UPLOAD_ERROR";
+      message = "Invalid encrypted file upload payload.";
+    }
   }
 
   if (process.env.NODE_ENV === "production" && statusCode >= 500) {

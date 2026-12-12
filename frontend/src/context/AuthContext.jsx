@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { AuthContext } from "./authContextObject";
 import { clearAppUnlockToken, ensureCsrfToken } from "../services/api";
 import { fetchCurrentUser, logoutUser } from "../services/authService";
+import {
+  clearUnlockedVmk,
+  revokeAllObjectUrls,
+} from "../services/vaultUnlockService";
 
 /**
  * Authoritative session state provider synchronized with GET /api/auth/me.
@@ -58,6 +62,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const clearAuth = useCallback(() => {
+    clearUnlockedVmk();
+    revokeAllObjectUrls();
     clearAppUnlockToken();
     setUser(null);
   }, []);
@@ -66,6 +72,8 @@ export function AuthProvider({ children }) {
     try {
       await logoutUser();
     } finally {
+      clearUnlockedVmk();
+      revokeAllObjectUrls();
       clearAppUnlockToken();
       setUser(null);
       if (typeof BroadcastChannel !== "undefined") {

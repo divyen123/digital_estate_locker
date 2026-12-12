@@ -93,5 +93,15 @@ export function createRateLimiters(overrides = {}) {
       max: overrides.reauthMax ?? 10,
       message: "Too many password confirmation attempts. Please try again later.",
     }),
+    vaultLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.vaultMax ?? 180,
+      message: "Too many vault requests. Please slow down briefly.",
+    }),
+    vaultUploadLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.vaultUploadMax ?? 40,
+      message: "Too many encrypted document uploads. Please try again shortly.",
+    }),
   };
 }

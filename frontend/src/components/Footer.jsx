@@ -25,11 +25,11 @@ export default function Footer() {
             trusted-contact governance.
           </p>
           <p className="text-xs text-[var(--text-muted)]">
-            Phase 3 Active: Argon2id authentication, email verification,
-            server-side MongoDB sessions, unrecognized-device email OTP, WebAuthn
-            passkeys, 6-digit PIN App Lock, and trusted-device governance. Vault
-            encryption, Shamir shares, Trusted Contacts, and Dead-Man&apos;s
-            Switch belong to upcoming phases.
+            Phase 4 Active: Argon2id authentication, server-side MongoDB
+            sessions, WebAuthn passkeys &amp; 6-digit PIN App Lock, and
+            client-side AES-256-GCM encrypted Digital Asset Vault. Shamir
+            shares, Trusted Contacts, and Dead-Man&apos;s Switch belong to
+            upcoming phases.
           </p>
         </div>
 
@@ -47,6 +47,12 @@ export default function Footer() {
                 className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
               >
                 Dashboard
+              </Link>
+              <Link
+                to="/vault"
+                className="inline-flex min-h-10 items-center text-[var(--text-secondary)] no-underline transition-colors hover:text-[var(--accent-emerald-bright)]"
+              >
+                Digital Asset Vault
               </Link>
               <Link
                 to="/security"

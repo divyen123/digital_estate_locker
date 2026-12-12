@@ -3,7 +3,8 @@
 > **Implementation Status:**
 > - **Implemented in Phase 2:** `User` (`users`), `TrustedDevice` (`trusteddevices`), `PendingDeviceVerification` (`pendingdeviceverifications`), and MongoDB-backed `sessions` (`connect-mongo`).
 > - **Implemented in Phase 3:** `AppLockSettings` (`applocksettings`), `PasskeyCredential` (`passkeycredentials`), `WebAuthnChallenge` (`webauthnchallenges`), and `AppUnlockGrant` (`appunlockgrants`).
-> - **Planned for Phases 4–5:** `DigitalAssets`, `TrustedContacts`, `CheckIns`, `EmergencyCases`, `KeyShares`, and `AuditLogs`.
+> - **Implemented in Phase 4:** `Vault` (`vaults`), `DigitalAsset` (`digitalassets`), and `VaultFile` (`vaultfiles`).
+> - **Planned for Future Phases:** `TrustedContacts`, `KeyShares`, `CheckIns`, `EmergencyCases`, and `AuditLogs`.
 
 ## Implemented Collections (Phase 2)
 
@@ -123,13 +124,55 @@
 
 ---
 
-## Planned Collections (Phases 4–5 — Not Yet Implemented)
+## Implemented Collections (Phase 4)
+
+### 9. `vaults` (`backend/models/Vault.js`)
+- `_id`: ObjectId
+- `userId`: ObjectId (ref `User`, unique index — one vault per account)
+- `wrappedMasterKey`: String (Base64 AES-256-GCM wrapped 256-bit VMK + 16-byte tag; never plaintext VMK)
+- `wrappingSalt`: String (Base64 16–64 byte unique CSPRNG Argon2id salt)
+- `wrappingIV`: String (Base64 12-byte 96-bit CSPRNG AES-GCM IV)
+- `kdfAlgorithm`: Enum (`"argon2id"`)
+- `kdfParameters`: `{ memoryCost, timeCost, parallelism, hashLength }` (bounded server-side: `memoryCost` 16384–262144 KiB, `timeCost` 2–16, `parallelism` 1–8, `hashLength` 32)
+- `encryptionAlgorithm`: Enum (`"AES-256-GCM"`)
+- `encryptionVersion`: Number (default `1`)
+- `keyVersion`: Number (starts at `1`, monotonically incremented on passphrase rotation)
+- `createdAt`, `updatedAt`: Date
+
+### 10. `digitalassets` (`backend/models/DigitalAsset.js`)
+- `_id`: ObjectId (pre-allocated by server for client AAD binding)
+- `userId`: ObjectId (ref `User`, compound indexes `{ userId: 1, updatedAt: -1 }` and `{ userId: 1, category: 1, updatedAt: -1 }`)
+- `category`: Enum (12 fixed categories: `Personal Documents`, `Financial Information`, `Insurance`, `Bank and Financial Accounts`, `Online Accounts`, `Subscriptions`, `Cloud Storage`, `Social Media`, `Domain and Hosting`, `Recovery Instructions`, `Digital Memories`, `Other`)
+- `encryptedTitle`: String (Base64 AES-256-GCM ciphertext)
+- `titleIV`: String (Base64 12-byte IV, distinct from `encryptionIV`)
+- `encryptedPayload`: String (Base64 AES-256-GCM ciphertext of category JSON fields & notes)
+- `encryptionIV`: String (Base64 12-byte IV)
+- `encryptionVersion`: Number (default `1`)
+- `assetVersion`: Number (starts at `1`, incremented atomically on updates and bound into AAD)
+- `fileReferences`: [ObjectId] (ref `VaultFile`)
+- `createdAt`, `updatedAt`: Date
+
+### 11. `vaultfiles` (`backend/models/VaultFile.js`)
+- `_id`: ObjectId (pre-allocated by server for client AAD binding)
+- `userId`: ObjectId (ref `User`, compound index `{ userId: 1, assetId: 1, createdAt: -1 }`)
+- `assetId`: ObjectId (ref `DigitalAsset`, indexed)
+- `encryptedFileLocation`: String (`select: false`, relative randomized `<userId>/<32hex>.enc` object key)
+- `encryptedFileName`: String (Base64 AES-256-GCM ciphertext; plaintext filename never stored)
+- `fileNameIV`: String (Base64 12-byte IV, distinct from `encryptionIV`)
+- `encryptionIV`: String (Base64 12-byte IV for file bytes)
+- `encryptionVersion`: Number (default `1`)
+- `mimeType`: String (allowlisted safe document MIME type validated locally via magic bytes + server check)
+- `encryptedSize`: Number (ciphertext bytes, min `17`)
+- `createdAt`, `updatedAt`: Date
+
+---
+
+## Planned Collections (Future Phases — Not Yet Implemented)
 
 | Collection | Primary Purpose | Target Phase |
 | :--- | :--- | :--- |
-| `DigitalAssets` | AES-256-GCM encrypted vault entries (accounts, subscriptions, recovery keys) | Phase 4 |
-| `TrustedContacts` | Designated emergency contacts, roles, verification status | Phase 4 |
-| `KeyShares` | Shamir's Secret Sharing fragments bound to recovery policies | Phase 4 |
-| `CheckIns` | Owner liveness check-in history, due dates, grace periods | Phase 5 |
-| `EmergencyCases` | Triggered incapacity/death/lost-device workflows and quorum approvals | Phase 5 |
-| `AuditLogs` | Append-only security & access event log | Phase 4+ |
+| `TrustedContacts` | Designated emergency contacts, roles, verification status | Phase 5+ |
+| `KeyShares` | Shamir's Secret Sharing fragments bound to recovery policies | Phase 5+ |
+| `CheckIns` | Owner liveness check-in history, due dates, grace periods | Future Phase |
+| `EmergencyCases` | Triggered incapacity/death/lost-device workflows and quorum approvals | Future Phase |
+| `AuditLogs` | Append-only security & access event log | Future Phase |
