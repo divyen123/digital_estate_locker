@@ -1,6 +1,8 @@
 import { Route, Routes } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
+import AppLockGate from "../components/AppLockGate";
 import ActiveSessionsPage from "../pages/ActiveSessionsPage";
+import AppLockSettingsPage from "../pages/AppLockSettingsPage";
 import DashboardPage from "../pages/DashboardPage";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
 import LandingPage from "../pages/LandingPage";
@@ -49,7 +51,9 @@ export default function AppRoutes() {
           path="/dashboard"
           element={
             <ProtectedRoute>
-              <DashboardPage />
+              <AppLockGate>
+                <DashboardPage />
+              </AppLockGate>
             </ProtectedRoute>
           }
         />
@@ -57,7 +61,19 @@ export default function AppRoutes() {
           path="/security"
           element={
             <ProtectedRoute>
-              <SecuritySettingsPage />
+              <AppLockGate>
+                <SecuritySettingsPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/security/app-lock"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <AppLockSettingsPage />
+              </AppLockGate>
             </ProtectedRoute>
           }
         />
@@ -65,7 +81,9 @@ export default function AppRoutes() {
           path="/security/sessions"
           element={
             <ProtectedRoute>
-              <ActiveSessionsPage />
+              <AppLockGate>
+                <ActiveSessionsPage />
+              </AppLockGate>
             </ProtectedRoute>
           }
         />
@@ -73,7 +91,9 @@ export default function AppRoutes() {
           path="/security/devices"
           element={
             <ProtectedRoute>
-              <TrustedDevicesPage />
+              <AppLockGate>
+                <TrustedDevicesPage />
+              </AppLockGate>
             </ProtectedRoute>
           }
         />

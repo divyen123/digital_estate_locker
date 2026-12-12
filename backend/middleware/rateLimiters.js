@@ -72,5 +72,26 @@ export function createRateLimiters(overrides = {}) {
       max: overrides.securityManagementMax ?? 60,
       message: "Too many security management requests. Please slow down.",
     }),
+    pinVerifyLimiter: createLimiter({
+      windowMs: 10 * 60 * 1000,
+      max: overrides.pinVerifyMax ?? 10,
+      message:
+        "Too many PIN unlock attempts. Wait a few minutes or unlock with your passkey.",
+    }),
+    pinManageLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.pinManageMax ?? 12,
+      message: "Too many PIN or App Lock security changes. Please try again later.",
+    }),
+    webauthnLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.webauthnMax ?? 30,
+      message: "Too many passkey requests. Please wait before trying again.",
+    }),
+    reauthLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.reauthMax ?? 10,
+      message: "Too many password confirmation attempts. Please try again later.",
+    }),
   };
 }

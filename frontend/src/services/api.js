@@ -6,9 +6,15 @@ const apiBaseUrl = (
 
 const MUTATING_METHODS = new Set(["post", "put", "patch", "delete"]);
 
-// In-memory CSRF token store (never persisted to localStorage or sessionStorage)
+// In-memory CSRF & App Lock unlock tokens (never persisted to browser storage)
 let inMemoryCsrfToken = null;
+let inMemoryUnlockToken = null;
 let pendingCsrfRequest = null;
+
+const apiSecurityHandlers = {
+  onAppLockRequired: null,
+  onSessionExpired: null,
+};
 
 /**
  * Shared Axios instance configured with credentials for server-side session
@@ -31,6 +37,27 @@ export function setCsrfToken(token) {
 
 export function clearCsrfToken() {
   inMemoryCsrfToken = null;
+}
+
+export function setAppUnlockToken(token) {
+  inMemoryUnlockToken =
+    typeof token === "string" && token.length > 0 ? token : null;
+}
+
+export function clearAppUnlockToken() {
+  inMemoryUnlockToken = null;
+}
+
+export function hasAppUnlockToken() {
+  return Boolean(inMemoryUnlockToken);
+}
+
+export function registerApiSecurityHandlers({
+  onAppLockRequired,
+  onSessionExpired,
+}) {
+  apiSecurityHandlers.onAppLockRequired = onAppLockRequired || null;
+  apiSecurityHandlers.onSessionExpired = onSessionExpired || null;
 }
 
 /**
@@ -60,11 +87,16 @@ export async function ensureCsrfToken(forceRefresh = false) {
 }
 
 apiClient.interceptors.request.use(async (config) => {
+  config.headers = config.headers || {};
+
+  if (inMemoryUnlockToken) {
+    config.headers["X-App-Unlock-Token"] = inMemoryUnlockToken;
+  }
+
   const method = String(config.method || "get").toLowerCase();
   if (MUTATING_METHODS.has(method)) {
     const token = await ensureCsrfToken();
     if (token) {
-      config.headers = config.headers || {};
       config.headers["X-CSRF-Token"] = token;
     }
   }
@@ -80,9 +112,28 @@ apiClient.interceptors.response.use(
   },
   async (error) => {
     const originalConfig = error.config;
+    const responseStatus = error.response?.status;
+    const responseCode = error.response?.data?.code;
+
+    if (responseStatus === 401 && responseCode === "APP_LOCK_REQUIRED") {
+      clearAppUnlockToken();
+      apiSecurityHandlers.onAppLockRequired?.(error.response.data);
+      return Promise.reject(error);
+    }
+
+    if (
+      responseStatus === 401 &&
+      (responseCode === "UNAUTHENTICATED" ||
+        responseCode === "SESSION_INVALIDATED") &&
+      !String(originalConfig?.url || "").includes("/api/auth/me")
+    ) {
+      clearAppUnlockToken();
+      apiSecurityHandlers.onSessionExpired?.(error.response.data);
+      return Promise.reject(error);
+    }
+
     const isCsrfError =
-      error.response?.status === 403 &&
-      error.response?.data?.code === "EBADCSRFTOKEN";
+      responseStatus === 403 && responseCode === "EBADCSRFTOKEN";
 
     if (isCsrfError && originalConfig && !originalConfig._csrfRetried) {
       originalConfig._csrfRetried = true;

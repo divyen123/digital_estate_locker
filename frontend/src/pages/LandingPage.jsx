@@ -37,7 +37,7 @@ export default function LandingPage() {
               className="status-pulse size-2 rounded-full bg-[var(--accent-emerald-bright)]"
               aria-hidden="true"
             />
-            <span>Phase 2 Account Security Active</span>
+            <span>Phase 3 App Lock &amp; Account Security Active</span>
           </div>
 
           <h1
@@ -174,12 +174,13 @@ export default function LandingPage() {
                 className="size-5 text-[var(--accent-emerald-bright)]"
                 aria-hidden="true"
               />
-              <span>Phase 2 Security Scope</span>
+              <span>Phase 3 Security Scope</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
               Active now: Argon2id accounts, email verification, MongoDB
               server-side sessions, CSRF protection, unrecognized-device email
-              OTP, password recovery, and session/device management.
+              OTP, WebAuthn biometric passkeys, 6-digit PIN App Lock, 5-minute
+              inactivity lock, and session/device management.
             </p>
           </div>
         </div>
@@ -201,8 +202,9 @@ export default function LandingPage() {
             Security &amp; Inheritance Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)] sm:text-base">
-            Phase 2 account authentication and session governance are active;
-            vault encryption and inheritance subsystems follow in later phases.
+            Phase 2 authentication and Phase 3 App Lock (WebAuthn passkeys &amp;
+            6-digit PIN) are active; vault encryption and inheritance subsystems
+            follow in later phases.
           </p>
         </div>
 

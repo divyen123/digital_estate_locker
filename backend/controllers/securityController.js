@@ -1,3 +1,9 @@
+import WebAuthnChallenge from "../models/WebAuthnChallenge.js";
+import {
+  revokeAllUserAppUnlockGrants,
+  revokeGrantsForSessionIds,
+  revokeSessionAppUnlockGrants,
+} from "../services/appLockService.js";
 import {
   listTrustedDevicesForUser,
   revokeTrustedDeviceById,
@@ -6,6 +12,7 @@ import {
   destroySessionAndClearCookie,
   listActiveUserSessions,
   revokeAllUserSessions,
+  revokeSessionsByTrustedDevice,
   revokeUserSession,
 } from "../services/sessionService.js";
 import { AppError } from "../utils/AppError.js";
@@ -42,11 +49,8 @@ export function createSecurityController({ securityConfig, issueCsrfToken }) {
         );
       }
 
-      const { deletedCount, revokedCurrent } = await revokeUserSession(
-        req.user._id,
-        sessionId,
-        req.sessionID
-      );
+      const { deletedCount, deletedSessionId, revokedCurrent } =
+        await revokeUserSession(req.user._id, sessionId, req.sessionID);
 
       if (deletedCount === 0) {
         return next(
@@ -54,6 +58,10 @@ export function createSecurityController({ securityConfig, issueCsrfToken }) {
             code: "SESSION_NOT_FOUND",
           })
         );
+      }
+
+      if (deletedSessionId) {
+        await revokeGrantsForSessionIds(req.user._id, [deletedSessionId]);
       }
 
       let csrfToken;
@@ -76,6 +84,8 @@ export function createSecurityController({ securityConfig, issueCsrfToken }) {
   async function revokeAllSessions(req, res, next) {
     try {
       const revokedCount = await revokeAllUserSessions(req.user._id);
+      await revokeAllUserAppUnlockGrants(req.user._id);
+      await WebAuthnChallenge.deleteMany({ userId: req.user._id });
       await destroySessionAndClearCookie(req, res, securityConfig);
       const csrfToken = issueCsrfToken(req, res);
 
@@ -136,17 +146,37 @@ export function createSecurityController({ securityConfig, issueCsrfToken }) {
         );
       }
 
+      let revokedSessionCount = 0;
+      let relocked = false;
+
       if (revokedCurrent) {
         res.clearCookie(
           securityConfig.cookieNames.trustedDevice,
           securityConfig.baseCookieOptions
         );
+        // Revoke current session's unlock grants so fresh passkey/PIN verification is required.
+        const revokedGrants = await revokeSessionAppUnlockGrants(
+          req.user._id,
+          req.sessionID
+        );
+        relocked = revokedGrants > 0;
+      } else {
+        // Revoke sessions previously established on that remote trusted device and their unlock grants.
+        const revokedIds = await revokeSessionsByTrustedDevice(
+          req.user._id,
+          deviceId,
+          req.sessionID
+        );
+        revokedSessionCount = revokedIds.length;
+        await revokeGrantsForSessionIds(req.user._id, revokedIds);
       }
 
       return res.status(200).json({
         success: true,
         message: "Trusted device revoked successfully.",
         revokedCurrent,
+        revokedSessionCount,
+        relocked,
       });
     } catch (error) {
       return next(error);

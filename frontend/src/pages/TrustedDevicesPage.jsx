@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Laptop, RefreshCw, ShieldOff } from "lucide-react";
 import ConfirmDialog from "../components/ConfirmDialog";
 import StatusAlert from "../components/StatusAlert";
+import { useAppLock } from "../hooks/useAppLock";
 import { extractApiError } from "../services/api";
 import {
   fetchTrustedDevices,
@@ -37,6 +38,7 @@ async function queryTrustedDevices(signal) {
  * individual device credentials immediately.
  */
 export default function TrustedDevicesPage() {
+  const { clearLocalUnlock } = useAppLock();
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -79,8 +81,11 @@ export default function TrustedDevicesPage() {
     setStatusMessage("");
 
     try {
-      await revokeTrustedDeviceById(targetDevice.id);
+      const res = await revokeTrustedDeviceById(targetDevice.id);
       setDevices((prev) => prev.filter((item) => item.id !== targetDevice.id));
+      if (res?.relocked) {
+        clearLocalUnlock();
+      }
       setStatusMessage(
         `Trusted device "${targetDevice.deviceName}" has been revoked. Future sign-ins from that browser will require email OTP.`
       );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthContext } from "./authContextObject";
-import { ensureCsrfToken } from "../services/api";
+import { clearAppUnlockToken, ensureCsrfToken } from "../services/api";
 import { fetchCurrentUser, logoutUser } from "../services/authService";
 
 /**
@@ -58,6 +58,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const clearAuth = useCallback(() => {
+    clearAppUnlockToken();
     setUser(null);
   }, []);
 
@@ -65,7 +66,17 @@ export function AuthProvider({ children }) {
     try {
       await logoutUser();
     } finally {
+      clearAppUnlockToken();
       setUser(null);
+      if (typeof BroadcastChannel !== "undefined") {
+        try {
+          const channel = new BroadcastChannel("dep_app_lock");
+          channel.postMessage({ type: "APP_LOCKED" });
+          channel.close();
+        } catch {
+          // Ignore BroadcastChannel restriction
+        }
+      }
       await ensureCsrfToken(true).catch(() => {});
     }
   }, []);

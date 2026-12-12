@@ -1,9 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CheckCircle2,
   FileKey2,
+  Fingerprint,
   KeyRound,
+  Lock,
   MonitorSmartphone,
   Shield,
   ShieldCheck,
@@ -11,14 +13,18 @@ import {
   Users,
 } from "lucide-react";
 import ApiHealthCard from "../components/ApiHealthCard";
+import StatusAlert from "../components/StatusAlert";
 import { useApiHealth } from "../hooks/useApiHealth";
+import { useAppLock } from "../hooks/useAppLock";
 import { useAuth } from "../hooks/useAuth";
+import { extractApiError } from "../services/api";
+import { fetchProtectedAppLockDemo } from "../services/appLockService";
 import { formatDateTime } from "../utils/dateFormat";
 
 const UPCOMING_ROADMAP_MODULES = [
   {
     title: "Digital Asset Vault",
-    status: "Planned · Phase 3",
+    status: "Planned · Phase 4",
     detail:
       "Encrypted credential, subscription, and recovery directive storage (AES-256-GCM).",
     icon: FileKey2,
@@ -52,11 +58,34 @@ const UPCOMING_ROADMAP_MODULES = [
  */
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { appLockStatus, isAppLockEnabled, unlockMethod, lockNow } =
+    useAppLock();
   const health = useApiHealth();
+  const [probeBusy, setProbeBusy] = useState(false);
+  const [probeResult, setProbeResult] = useState(null);
+  const [probeError, setProbeError] = useState("");
 
   useEffect(() => {
     document.title = "Dashboard | Digital Estate Planner";
   }, []);
+
+  async function handleRunProtectedProbe() {
+    setProbeBusy(true);
+    setProbeError("");
+    try {
+      const data = await fetchProtectedAppLockDemo();
+      setProbeResult(data?.protectedResource || null);
+    } catch (err) {
+      const parsed = extractApiError(
+        err,
+        "Unable to reach protected App Lock endpoint."
+      );
+      setProbeError(parsed.message);
+      setProbeResult(null);
+    } finally {
+      setProbeBusy(false);
+    }
+  }
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-12 sm:px-6 lg:px-8">
@@ -75,6 +104,23 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap gap-3">
+          {isAppLockEnabled ? (
+            <button
+              type="button"
+              onClick={() => lockNow("session")}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25"
+            >
+              <Lock className="size-4" aria-hidden="true" />
+              <span>Lock Now</span>
+            </button>
+          ) : null}
+          <Link
+            to="/security/app-lock"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
+          >
+            <Fingerprint className="size-4" aria-hidden="true" />
+            <span>App Lock Settings</span>
+          </Link>
           <Link
             to="/security"
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2 text-sm font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-[#34d399]"
@@ -155,6 +201,103 @@ export default function DashboardPage() {
 
       <ApiHealthCard health={health} />
 
+      {/* Phase 3 App Lock Posture & Backend Enforcement Verification */}
+      <section
+        aria-labelledby="app-lock-dashboard-heading"
+        className="estate-card rounded-2xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-emerald-bright)]">
+              Phase 3 · Backend-Enforced Workspace Lock
+            </p>
+            <h2
+              id="app-lock-dashboard-heading"
+              className="text-lg font-semibold text-[var(--text-primary)]"
+            >
+              App Lock &amp; Biometric Unlock Posture
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={probeBusy}
+              onClick={handleRunProtectedProbe}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-emerald-400/70 disabled:opacity-60"
+            >
+              {probeBusy
+                ? "Verifying..."
+                : "Test Backend Lock Guard"}
+            </button>
+            <Link
+              to="/security/app-lock"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-emerald-400"
+            >
+              Configure App Lock
+            </Link>
+          </div>
+        </div>
+
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              App Lock Status
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {isAppLockEnabled ? (
+                <span className="text-emerald-300">Active &amp; Enforced</span>
+              ) : (
+                <span className="text-amber-300">Not Yet Enabled</span>
+              )}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Reopen &amp; Inactivity
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              Locked on reload ·{" "}
+              {Math.round((appLockStatus?.inactivityTimeoutSeconds || 300) / 60)}{" "}
+              min idle
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Passkeys &amp; PIN
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {appLockStatus?.activePasskeyCount || 0} passkey(s) ·{" "}
+              {appLockStatus?.hasPinConfigured ? "PIN set" : "No PIN"}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <dt className="text-xs font-medium text-[var(--text-muted)]">
+              Current Grant Method
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+              {unlockMethod || (isAppLockEnabled ? "Verified" : "Unrestricted")}
+            </dd>
+          </div>
+        </dl>
+
+        {probeError ? (
+          <StatusAlert
+            variant="error"
+            title="Protected API Rejected Request"
+            message={probeError}
+          />
+        ) : null}
+
+        {probeResult ? (
+          <StatusAlert
+            variant="success"
+            title="Protected Endpoint Verified (/api/app-lock/protected-demo)"
+            message={`Server confirmed unlock status (${probeResult.appLockEnabled ? `App Lock active via ${probeResult.unlockMethod}` : "App Lock disabled"}) at ${formatDateTime(probeResult.verifiedAt)}.`}
+          />
+        ) : null}
+      </section>
+
       <section aria-labelledby="roadmap-modules-heading" className="space-y-4">
         <div className="space-y-1">
           <h2
@@ -164,8 +307,8 @@ export default function DashboardPage() {
             Upcoming Estate Continuity Modules
           </h2>
           <p className="text-sm text-[var(--text-secondary)]">
-            Scheduled for Phases 3–5. These modules are intentionally inactive
-            in Phase 2.
+            Scheduled for Phases 4–5. These future modules remain intentionally
+            inactive during Phase 3.
           </p>
         </div>
 

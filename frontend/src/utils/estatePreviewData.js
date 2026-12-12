@@ -42,9 +42,17 @@ export const FEATURE_PREVIEW_MODULES = [
     icon: ShieldAlert,
   },
   {
+    id: "app-lock",
+    title: "App Lock & Biometric Passkeys",
+    phase: "Active · Phase 3",
+    description:
+      "WebAuthn platform biometrics, 6-digit Argon2id PIN fallback, manual Lock Now, reload lock, and 5-minute inactivity protection.",
+    icon: ShieldAlert,
+  },
+  {
     id: "vault",
     title: "Encrypted Digital Asset Vault",
-    phase: "Planned · Phase 3",
+    phase: "Planned · Phase 4",
     description:
       "Zero-knowledge-oriented asset records sealed with AES-256-GCM authenticated encryption and strict access policies.",
     icon: FileKey2,
@@ -52,7 +60,7 @@ export const FEATURE_PREVIEW_MODULES = [
   {
     id: "subscriptions",
     title: "Digital Account & Subscription Registry",
-    phase: "Planned · Phase 3",
+    phase: "Planned · Phase 4",
     description:
       "Organize banking portals, domains, cloud drives, crypto hardware instructions, and recurring obligations in one structured index.",
     icon: Layers,

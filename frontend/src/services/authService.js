@@ -53,6 +53,13 @@ export async function fetchCurrentUser(signal) {
   return response.data;
 }
 
+export async function reauthenticatePassword(password) {
+  const response = await apiClient.post("/api/auth/reauthenticate", {
+    password,
+  });
+  return response.data;
+}
+
 export async function requestPasswordReset(email) {
   const response = await apiClient.post("/api/auth/forgot-password", {
     email,

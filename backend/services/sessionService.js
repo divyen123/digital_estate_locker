@@ -52,6 +52,7 @@ export async function establishAuthenticatedSession(req, user, metadata) {
   req.session.deviceName = metadata.deviceName;
   req.session.userAgent = metadata.userAgent;
   req.session.ipAddress = metadata.ipAddress;
+  req.session.trustedDeviceId = metadata.trustedDeviceId || null;
 
   await new Promise((resolve, reject) => {
     req.session.save((err) => {
@@ -159,8 +160,52 @@ export async function revokeUserSession(
 
   return {
     deletedCount: result.deletedCount || 0,
+    deletedSessionId: result.deletedCount ? target._id : null,
     revokedCurrent: target._id === currentSessionId,
   };
+}
+
+/**
+ * Revokes all sessions bound to a specific trusted device ID (excluding an optional current session).
+ * Returns the raw Mongo session IDs so associated AppUnlockGrants can be revoked atomically.
+ *
+ * @param {string} userId
+ * @param {string} trustedDeviceId
+ * @param {string | undefined} excludeSessionId
+ * @returns {Promise<string[]>}
+ */
+export async function revokeSessionsByTrustedDevice(
+  userId,
+  trustedDeviceId,
+  excludeSessionId
+) {
+  const collection = getSessionsCollection();
+  if (!collection || !userId || !trustedDeviceId) {
+    return [];
+  }
+
+  const filter = {
+    "session.userId": String(userId),
+    "session.trustedDeviceId": String(trustedDeviceId),
+  };
+  if (excludeSessionId) {
+    filter._id = { $ne: excludeSessionId };
+  }
+
+  const matching = await collection
+    .find(filter, { projection: { _id: 1 } })
+    .toArray();
+  if (matching.length === 0) {
+    return [];
+  }
+
+  const ids = matching.map((doc) => doc._id);
+  await collection.deleteMany({
+    _id: { $in: ids },
+    "session.userId": String(userId),
+  });
+
+  return ids;
 }
 
 /**

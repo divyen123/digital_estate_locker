@@ -8,10 +8,11 @@
   "scripts": {
     "dev": "node --watch --watch-path=config --watch-path=controllers --watch-path=middleware --watch-path=models --watch-path=routes --watch-path=services --watch-path=utils --watch-path=app.js --watch-path=server.js server.js",
     "start": "node server.js",
-    "test": "node --test tests/phase2.test.js",
+    "test": "node --test tests/phase2.test.js tests/phase3.test.js",
     "lint": "eslint ."
   },
   "dependencies": {
+    "@simplewebauthn/server": "^14.2.0",
     "argon2": "^0.45.2",
     "connect-mongo": "^6.0.0",
     "cookie-parser": "^1.4.7",

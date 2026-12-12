@@ -3,9 +3,15 @@ import {
   DEVICE_OTP_TTL_MS,
   EMAIL_VERIFICATION_TTL_MS,
   PASSWORD_RESET_TTL_MS,
+  RECENT_AUTH_WINDOW_MS,
 } from "../config/security.js";
 import PendingDeviceVerification from "../models/PendingDeviceVerification.js";
 import User from "../models/User.js";
+import WebAuthnChallenge from "../models/WebAuthnChallenge.js";
+import {
+  revokeAllUserAppUnlockGrants,
+  revokeSessionAppUnlockGrants,
+} from "../services/appLockService.js";
 import {
   createTrustedDevice,
   findValidTrustedDevice,
@@ -252,7 +258,10 @@ export function createAuthController({ securityConfig, issueCsrfToken }) {
         trustedDevice.ipAddress = metadata.ipAddress;
         await trustedDevice.save();
 
-        await establishAuthenticatedSession(req, user, metadata);
+        await establishAuthenticatedSession(req, user, {
+          ...metadata,
+          trustedDeviceId: String(trustedDevice._id),
+        });
         res.clearCookie(
           securityConfig.cookieNames.pendingDevice,
           securityConfig.baseCookieOptions
@@ -438,22 +447,27 @@ export function createAuthController({ securityConfig, issueCsrfToken }) {
         ipAddress: getClientIp(req),
       };
 
-      await establishAuthenticatedSession(req, user, metadata);
-
+      let trustedDeviceId = null;
       if (trustDevice) {
-        const { rawToken } = await createTrustedDevice({
+        const { rawToken, device } = await createTrustedDevice({
           userId: user._id,
           deviceName: metadata.deviceName,
           userAgent: metadata.userAgent,
           ipAddress: metadata.ipAddress,
           maxAgeMs: securityConfig.deviceTrustMaxAge,
         });
+        trustedDeviceId = String(device._id);
 
         res.cookie(securityConfig.cookieNames.trustedDevice, rawToken, {
           ...securityConfig.baseCookieOptions,
           maxAge: securityConfig.deviceTrustMaxAge,
         });
       }
+
+      await establishAuthenticatedSession(req, user, {
+        ...metadata,
+        trustedDeviceId,
+      });
 
       res.clearCookie(
         securityConfig.cookieNames.pendingDevice,
@@ -560,6 +574,14 @@ export function createAuthController({ securityConfig, issueCsrfToken }) {
 
   async function logout(req, res, next) {
     try {
+      const userId = req.session?.userId;
+      const sessionId = req.sessionID;
+
+      if (userId && sessionId) {
+        await revokeSessionAppUnlockGrants(userId, sessionId);
+        await WebAuthnChallenge.deleteMany({ userId });
+      }
+
       await destroySessionAndClearCookie(req, res, securityConfig);
       res.clearCookie(
         securityConfig.cookieNames.pendingDevice,
@@ -642,9 +664,11 @@ export function createAuthController({ securityConfig, issueCsrfToken }) {
       user.passwordResetExpiresAt = null;
       await user.save();
 
-      // Revoke all sessions, trusted devices, and pending device verifications
+      // Revoke all sessions, App Unlock grants, WebAuthn challenges, trusted devices, and pending device verifications
       await Promise.all([
         revokeAllUserSessions(user._id),
+        revokeAllUserAppUnlockGrants(user._id),
+        WebAuthnChallenge.deleteMany({ userId: user._id }),
         revokeAllTrustedDevicesForUser(user._id),
         PendingDeviceVerification.deleteMany({ userId: user._id }),
       ]);
@@ -691,6 +715,54 @@ export function createAuthController({ securityConfig, issueCsrfToken }) {
     }
   }
 
+  /**
+   * Re-verifies the logged-in user's account password to authorize sensitive
+   * App Lock credential and configuration mutations.
+   */
+  async function reauthenticate(req, res, next) {
+    try {
+      const user = await User.findById(req.user._id).select("+passwordHash");
+      if (!user || user.accountStatus !== "active") {
+        return next(
+          new AppError("Unable to verify account credentials.", 401, {
+            code: "UNAUTHENTICATED",
+          })
+        );
+      }
+
+      const validPassword = await verifySecret(
+        user.passwordHash,
+        req.body.password
+      );
+      if (!validPassword) {
+        return next(
+          new AppError("Incorrect account password.", 401, {
+            code: "REAUTH_FAILED",
+          })
+        );
+      }
+
+      const now = Date.now();
+      req.session.reauthenticatedAt = now;
+      await new Promise((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) return reject(err);
+          return resolve();
+        });
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Account password verified.",
+        reauthenticatedUntil: new Date(
+          now + RECENT_AUTH_WINDOW_MS
+        ).toISOString(),
+      });
+    } catch (error) {
+      return next(error);
+    }
+  }
+
   return {
     getCsrfToken,
     register,
@@ -701,6 +773,7 @@ export function createAuthController({ securityConfig, issueCsrfToken }) {
     resendDeviceOtp,
     logout,
     getCurrentUser,
+    reauthenticate,
     forgotPassword,
     resetPassword,
   };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { Lock, LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { useAppLock } from "../hooks/useAppLock";
 import { useAuth } from "../hooks/useAuth";
 
 const GUEST_NAV_ITEMS = [
@@ -13,6 +14,7 @@ const AUTH_NAV_ITEMS = [
   { to: "/", label: "Overview", end: true },
   { to: "/dashboard", label: "Dashboard" },
   { to: "/security", label: "Security", end: true },
+  { to: "/security/app-lock", label: "App Lock" },
   { to: "/security/sessions", label: "Sessions" },
   { to: "/security/devices", label: "Devices" },
 ];
@@ -27,6 +29,7 @@ export default function Navbar() {
   const toggleButtonRef = useRef(null);
   const navigate = useNavigate();
   const { isAuthenticated, logout } = useAuth();
+  const { isAppLockEnabled, isAppLocked, lockNow } = useAppLock();
 
   const closeMenu = () => setMobileMenuOpen(false);
   const navItems = isAuthenticated ? AUTH_NAV_ITEMS : GUEST_NAV_ITEMS;
@@ -129,6 +132,22 @@ export default function Navbar() {
                 </NavLink>
               </li>
             ))}
+
+            {isAuthenticated && isAppLockEnabled && !isAppLocked ? (
+              <li>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await lockNow("session");
+                    closeMenu();
+                  }}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/15 px-3.5 py-2 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 md:w-auto"
+                >
+                  <Lock className="size-4" aria-hidden="true" />
+                  <span>Lock Now</span>
+                </button>
+              </li>
+            ) : null}
 
             {isAuthenticated ? (
               <li>

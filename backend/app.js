@@ -5,6 +5,7 @@ import session from "express-session";
 import helmet from "helmet";
 import morgan from "morgan";
 import { getAllowedOrigins, getSecurityConfig } from "./config/security.js";
+import { createAppLockController } from "./controllers/appLockController.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createSecurityController } from "./controllers/securityController.js";
 import {
@@ -14,7 +15,9 @@ import {
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
 import { createRateLimiters } from "./middleware/rateLimiters.js";
+import { requireAppUnlock } from "./middleware/requireAppUnlock.js";
 import { createRequireAuth } from "./middleware/requireAuth.js";
+import { createAppLockRoutes } from "./routes/appLockRoutes.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import { createSecurityRoutes } from "./routes/securityRoutes.js";
@@ -63,7 +66,7 @@ export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {})
       },
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "X-CSRF-Token"],
+      allowedHeaders: ["Content-Type", "X-CSRF-Token", "X-App-Unlock-Token"],
     })
   );
 
@@ -107,6 +110,9 @@ export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {})
     securityConfig,
     issueCsrfToken,
   });
+  const appLockController = createAppLockController({
+    securityConfig,
+  });
 
   // Phase 1 health routes
   app.use("/api/health", healthRoutes);
@@ -127,6 +133,19 @@ export function createApp({ sessionStore = null, rateLimitOverrides = {} } = {})
     createSecurityRoutes({
       controller: securityController,
       requireAuth,
+      requireAppUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  // Phase 3 App Lock, passkeys, and PIN protection routes
+  app.use(
+    "/api/app-lock",
+    createAppLockRoutes({
+      controller: appLockController,
+      requireAuth,
+      requireAppUnlock,
       csrfProtection: doubleCsrfProtection,
       rateLimiters,
     })

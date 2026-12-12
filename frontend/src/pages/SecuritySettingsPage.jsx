@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   CheckCircle2,
+  Fingerprint,
   KeyRound,
   Laptop,
+  Lock,
   LogOut,
   MonitorSmartphone,
   ShieldCheck,
 } from "lucide-react";
 import StatusAlert from "../components/StatusAlert";
+import { useAppLock } from "../hooks/useAppLock";
 import { useAuth } from "../hooks/useAuth";
 import { extractApiError } from "../services/api";
 import { requestPasswordReset } from "../services/authService";
@@ -20,6 +23,7 @@ import { formatDateTime } from "../utils/dateFormat";
  */
 export default function SecuritySettingsPage() {
   const { user, logout } = useAuth();
+  const { appLockStatus, isAppLockEnabled, lockNow } = useAppLock();
   const navigate = useNavigate();
 
   const [resetMessage, setResetMessage] = useState("");
@@ -82,15 +86,28 @@ export default function SecuritySettingsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={signingOut}
-          onClick={handleSignOut}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-rose-400/70 hover:text-rose-200 disabled:opacity-60"
-        >
-          <LogOut className="size-4" aria-hidden="true" />
-          <span>{signingOut ? "Signing Out..." : "Sign Out"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {isAppLockEnabled ? (
+            <button
+              type="button"
+              onClick={() => lockNow("session")}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25"
+            >
+              <Lock className="size-4" aria-hidden="true" />
+              <span>Lock Now</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={handleSignOut}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-rose-400/70 hover:text-rose-200 disabled:opacity-60"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+            <span>{signingOut ? "Signing Out..." : "Sign Out"}</span>
+          </button>
+        </div>
       </div>
 
       {resetMessage ? (
@@ -164,7 +181,35 @@ export default function SecuritySettingsPage() {
       </section>
 
       {/* Management Cards */}
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-2">
+        <article className="estate-card flex flex-col justify-between gap-5 rounded-2xl p-6">
+          <div className="space-y-2.5">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
+              <Fingerprint className="size-5" aria-hidden="true" />
+            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+                App Lock &amp; Biometrics
+              </h2>
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-emerald-bright)]">
+                {isAppLockEnabled ? "Enabled" : "Disabled"}
+              </span>
+            </div>
+            <p className="text-sm text-[var(--text-secondary)]">
+              Manage WebAuthn passkeys ({appLockStatus?.activePasskeyCount || 0}),
+              6-digit fallback PIN (
+              {appLockStatus?.hasPinConfigured ? "configured" : "not set"}), and
+              5-minute inactivity enforcement.
+            </p>
+          </div>
+          <Link
+            to="/security/app-lock"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-emerald-400"
+          >
+            Manage App Lock &amp; Passkeys
+          </Link>
+        </article>
+
         <article className="estate-card flex flex-col justify-between gap-5 rounded-2xl p-6">
           <div className="space-y-2.5">
             <span className="inline-flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">

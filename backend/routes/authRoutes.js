@@ -9,6 +9,7 @@ import {
   validateVerifyDeviceBody,
   validateVerifyEmailBody,
 } from "../utils/authValidators.js";
+import { validateReauthenticateBody } from "../utils/appLockValidators.js";
 
 export function createAuthRoutes({
   controller,
@@ -81,6 +82,15 @@ export function createAuthRoutes({
   );
 
   router.get("/me", requireAuth, controller.getCurrentUser);
+
+  router.post(
+    "/reauthenticate",
+    rateLimiters.reauthLimiter,
+    csrfProtection,
+    requireAuth,
+    validateBody(validateReauthenticateBody),
+    controller.reauthenticate
+  );
 
   router.post(
     "/forgot-password",

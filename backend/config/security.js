@@ -10,6 +10,14 @@ export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEVICE_OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const DEVICE_OTP_MAX_ATTEMPTS = 5;
 
+// Phase 3 App Lock & WebAuthn timing policies
+export const APP_LOCK_DEFAULT_INACTIVITY_SECONDS = 300; // 5 minutes exact default
+export const APP_LOCK_MIN_INACTIVITY_SECONDS = 60; // 1 minute
+export const APP_LOCK_MAX_INACTIVITY_SECONDS = 1800; // 30 minutes
+export const APP_UNLOCK_GRANT_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12h absolute cap
+export const APP_LOCK_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const RECENT_AUTH_WINDOW_MS = 5 * 60 * 1000; // 5 minutes for PIN/passkey mutations
+
 /**
  * Resolves the session secret strictly from environment variables in production.
  * In development only, generates an ephemeral per-process CSPRNG secret if unset.
@@ -71,6 +79,42 @@ export function getPrimaryFrontendUrl() {
 }
 
 /**
+ * Returns WebAuthn relying-party and origin settings from environment variables,
+ * falling back to the primary FRONTEND_URL origin in development.
+ */
+export function getWebAuthnConfig() {
+  const isProduction = process.env.NODE_ENV === "production";
+  const primaryFrontend = getPrimaryFrontendUrl();
+  let defaultRpId;
+  try {
+    defaultRpId = new URL(primaryFrontend).hostname || "localhost";
+  } catch {
+    defaultRpId = "localhost";
+  }
+
+  const rpName =
+    (process.env.WEBAUTHN_RP_NAME || "Digital Estate Planner").trim() ||
+    "Digital Estate Planner";
+  const rpID = (process.env.WEBAUTHN_RP_ID || defaultRpId).trim();
+
+  const rawOrigins = process.env.WEBAUTHN_ORIGIN;
+  const expectedOrigins = rawOrigins
+    ? rawOrigins
+        .split(",")
+        .map((origin) => origin.trim().replace(/\/$/, ""))
+        .filter(Boolean)
+    : getAllowedOrigins();
+
+  return {
+    isProduction,
+    rpName,
+    rpID,
+    expectedOrigins:
+      expectedOrigins.length > 0 ? expectedOrigins : [primaryFrontend],
+  };
+}
+
+/**
  * Returns normalized cookie names, TTLs, and security flags for the current environment.
  */
 export function getSecurityConfig() {
@@ -88,11 +132,21 @@ export function getSecurityConfig() {
       ? parsedDeviceTrustMaxAge
       : DEFAULT_DEVICE_TRUST_MAX_AGE;
 
+  const parsedInactivityMs = Number(process.env.APP_LOCK_DEFAULT_INACTIVITY_MS);
+  const appLockDefaultInactivityMs =
+    Number.isFinite(parsedInactivityMs) &&
+    parsedInactivityMs >= APP_LOCK_MIN_INACTIVITY_SECONDS * 1000 &&
+    parsedInactivityMs <= APP_LOCK_MAX_INACTIVITY_SECONDS * 1000
+      ? parsedInactivityMs
+      : APP_LOCK_DEFAULT_INACTIVITY_SECONDS * 1000;
+
   return {
     isProduction,
     sessionSecret: getSessionSecret(),
     sessionMaxAge,
     deviceTrustMaxAge,
+    appLockDefaultInactivityMs,
+    webauthn: getWebAuthnConfig(),
     cookieNames: {
       session: isProduction ? "__Host-dep.sid" : "dep.sid",
       csrf: isProduction ? "__Host-dep.csrf" : "dep.csrf",
