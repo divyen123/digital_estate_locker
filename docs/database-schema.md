@@ -6,7 +6,7 @@
 > - **Implemented in Phase 4:** `Vault` (`vaults`), `DigitalAsset` (`digitalassets`), and `VaultFile` (`vaultfiles`).
 > - **Implemented in Phase 5:** `ContactInvitation` (`contactinvitations`), `TrustedContact` (`trustedcontacts`), `RecipientPublicKey` (`recipientpublickeys`), `RecipientKeyChallenge` (`recipientkeychallenges`), `RecoveryConfiguration` (`recoveryconfigurations`), `KeyShareSet` (`keysharesets`), `EncryptedKeyShare` (`encryptedkeyshares`), and `TrustedContactAuditLog` (`trustedcontactauditlogs`).
 > - **Implemented in Phase 6:** `DeadMansSwitchConfiguration` (`deadmansswitchconfigurations`), `CheckInEvent` (`checkinevents`), `MissedCheckInEvent` (`missedcheckinevents`), `EmergencyReview` (`emergencyreviews`), `EmergencyReviewResponse` (`emergencyreviewresponses`), and `NotificationDeliveryRecord` (`notificationdeliveryrecords`).
-> - **Planned for Future Phases:** `EmergencyCases` (post-quorum recovery verification, key reconstruction orchestration, and controlled release).
+> - **Implemented in Phase 7:** `EmergencyAccessPolicy` (`emergencyaccesspolicies`), `EmergencyAccessRequest` (`emergencyaccessrequests`), `EmergencyAccessDecision` (`emergencyaccessdecisions`), and `EmergencyShareContribution` (`emergencysharecontributions`).
 
 ## Implemented Collections (Phase 2)
 
@@ -139,6 +139,12 @@
 - `encryptionAlgorithm`: Enum (`"AES-256-GCM"`)
 - `encryptionVersion`: Number (default `1`)
 - `keyVersion`: Number (starts at `1`, monotonically incremented on passphrase rotation)
+- `encryptionSchemaVersion`: Number (`1` or `2` when Per-Asset DEK & Emergency ReleaseKEK hierarchy is initialized)
+- `wrappedEmergencyReleaseKek`: String | null (Base64 AES-256-GCM wrapped 256-bit `ReleaseKEK` wrapped under owner `VMK` with `DEP-RELEASE-KEK-v1` AAD; never plaintext)
+- `releaseKekIv`: String | null (Base64 12-byte 96-bit CSPRNG IV)
+- `releaseKekVersion`: Number (starts `0`; increments cleanly on every `ReleaseKEK` rotation)
+- `releaseKekVaultKeyVersion`: Number | null (owner `Vault.keyVersion` under which `ReleaseKEK` was wrapped)
+- `releaseKekRotationRequired`: Boolean (`true` when asset exclusions or policy narrowing occur while `ReleaseKEK` exists, blocking new share sets or old grants until rotated)
 - `createdAt`, `updatedAt`: Date
 
 ### 10. `digitalassets` (`backend/models/DigitalAsset.js`)
@@ -149,7 +155,16 @@
 - `titleIV`: String (Base64 12-byte IV, distinct from `encryptionIV`)
 - `encryptedPayload`: String (Base64 AES-256-GCM ciphertext of category JSON fields & notes)
 - `encryptionIV`: String (Base64 12-byte IV)
-- `encryptionVersion`: Number (default `1`)
+- `encryptionVersion`: Number (`1` for legacy VMK records, `2` for per-asset DEK records)
+- `keyFormatVersion`: Number (`1` legacy VMK or `2` per-asset DEK; omitted/legacy assets remain owner-readable without breaking backward compatibility)
+- `ownerWrappedDek`: String | null (Base64 AES-256-GCM wrapped random 256-bit asset DEK wrapped under owner `VMK` with `DEP-OWNER-DEK-v1` AAD)
+- `ownerDekIv`: String | null (Base64 12-byte IV)
+- `ownerDekVaultKeyVersion`: Number (owner `Vault.keyVersion` that wrapped `ownerWrappedDek`)
+- `dekVersion`: Number (starts at `1`, bound into `DEP-OWNER-DEK-v1` & `DEP-EMERGENCY-GRANT-v1` AAD)
+- `migrationState`: Enum (`"none"`, `"in_progress"`, `"committed_unverified"`, `"migrated"`) for resumable crash-safe `v1 -> v2` migration
+- `migrationVerifiedAt`: Date | null
+- `pendingMigrationFiles`: Array (`select: false`) staging re-encrypted `v2` file metadata/locations during `v1 -> v2` migration prior to atomic commit & confirmation
+- `pendingMigrationBackup`: Mixed (`select: false`) preserving the complete pre-migration `v1` ciphertext, IVs, and `VaultFile` metadata across commit until client verification confirms (`POST .../confirm`), enabling lossless restoration via `POST .../rollback` if verification fails
 - `assetVersion`: Number (starts at `1`, incremented atomically on updates and bound into AAD)
 - `fileReferences`: [ObjectId] (ref `VaultFile`)
 - `createdAt`, `updatedAt`: Date
@@ -159,10 +174,13 @@
 - `userId`: ObjectId (ref `User`, compound index `{ userId: 1, assetId: 1, createdAt: -1 }`)
 - `assetId`: ObjectId (ref `DigitalAsset`, indexed)
 - `encryptedFileLocation`: String (`select: false`, relative randomized `<userId>/<32hex>.enc` object key)
+- `legacyFileLocation`: String | null (`select: false`, preserved until client-side `v1 -> v2` verification confirm completes, then safely purged)
 - `encryptedFileName`: String (Base64 AES-256-GCM ciphertext; plaintext filename never stored)
 - `fileNameIV`: String (Base64 12-byte IV, distinct from `encryptionIV`)
 - `encryptionIV`: String (Base64 12-byte IV for file bytes)
-- `encryptionVersion`: Number (default `1`)
+- `encryptionVersion`: Number (`1` or `2`)
+- `keyFormatVersion`: Number (`1` legacy VMK or `2` encrypted under parent asset DEK)
+- `dekVersion`: Number (default `1`)
 - `mimeType`: String (allowlisted safe document MIME type validated locally via magic bytes + server check)
 - `encryptedSize`: Number (ciphertext bytes, min `17`)
 - `createdAt`, `updatedAt`: Date
@@ -224,28 +242,33 @@
 - `requiredThreshold`: Number (default `3`, min `2`, max `12`)
 - `totalParticipants`: Number (default `5`, min `2`, max `12`)
 - `participantContactIds`: `[ObjectId]` (ref `TrustedContact`)
-- `activeShareSetId`: ObjectId | null (ref `KeyShareSet`)
+- `activeShareSetId`: ObjectId | null (ref legacy `KeyShareSet` for `vault_master_key`)
+- `activeEmergencyShareSetId`: ObjectId | null (ref `KeyShareSet` for `emergency_release_kek`)
 - `needsRegeneration`: Boolean
+- `emergencyNeedsRegeneration`: Boolean
 - `lastConfiguredAt`: Date
 
 ### 17. `keysharesets` (`backend/models/KeyShareSet.js`)
 - `_id`: ObjectId (pre-allocated `shareSetId` for client share AAD binding)
 - `ownerUserId`, `vaultId`
+- `shareTargetType`: Enum (`"vault_master_key"` legacy owner disaster recovery, `"emergency_release_kek"` Phase 7 selective emergency inheritance)
+- `releaseKekVersion`: Number | null (required `>= 1` when `shareTargetType === "emergency_release_kek"`)
 - `vaultKeyVersion`, `threshold`, `totalShares`
 - `participantRefs`: `[{ trustedContactId, contactUserId, shareIndex, recipientKeyVersion, recipientKeyFingerprint }]`
 - `status`: Enum (`"active"`, `"superseded"`, `"revoked"`)
 - `revocationReason`, `revokedAt`
-- Indexes: `uniq_active_share_set_per_owner` partial unique on `{ ownerUserId: 1 }` where `{ status: "active" }`; `{ ownerUserId: 1, createdAt: -1 }`.
+- Indexes: `uniq_active_share_set_per_owner_target` partial unique on `{ ownerUserId: 1, shareTargetType: 1 }` where `{ status: "active" }`; `{ ownerUserId: 1, createdAt: -1 }`.
 
 ### 18. `encryptedkeyshares` (`backend/models/EncryptedKeyShare.js`)
 - `_id`: ObjectId
 - `ownerUserId`, `vaultId`, `shareSetId`, `trustedContactId`, `recipientUserId`, `recipientPublicKeyId`
+- `shareTargetType`: Enum (`"vault_master_key"`, `"emergency_release_kek"`), `releaseKekVersion`: Number | null
 - `recipientKeyVersion`, `recipientKeyFingerprint`, `vaultKeyVersion`, `shareIndex`
 - `ephemeralPublicKeySpkiB64`: String (sender ephemeral ECDH P-256 SPKI)
 - `encryptedShareCiphertext`: String (Base64 AES-256-GCM ciphertext of Shamir share bytes; zero plaintext)
 - `encryptionIV`: String (Base64 12-byte unique IV)
 - `encryptionAlgorithm`: Enum (`"ECDH-P256+HKDF-SHA256+AES-256-GCM"`)
-- `encryptionVersion`: Number (`1`)
+- `encryptionVersion`: Number (`1` or `2` for `emergency_release_kek`)
 - `status`: Enum (`"active"`, `"superseded"`, `"revoked"`)
 - Indexes: unique `{ shareSetId: 1, recipientUserId: 1 }`; unique `{ shareSetId: 1, shareIndex: 1 }`; `{ recipientUserId: 1, status: 1 }`.
 
@@ -319,8 +342,31 @@
 
 ---
 
-## Planned Collections (Future Phases — Not Yet Implemented)
+## Implemented Collections (Phase 7)
 
-| Collection | Primary Purpose | Target Phase |
-| :--- | :--- | :--- |
-| `EmergencyCases` | Triggered incapacity/death verification, quorum approvals, cooling-off veto, and key reconstruction release | Future Phase |
+### 26. `emergencyaccesspolicies` (`backend/models/EmergencyAccessPolicy.js`)
+- `ownerUserId` (unique ref `User`), `policyVersion` (monotonic `>= 1`), `enabled`, `eligibleContactIds`, `designatedVerifierContactIds`, `approvalThreshold`, `requireIndependentVerification: true`, `waitingPeriodDays` (`1 | 3 | 7 | 14 | 30`), `allowDuplicateActiveRequests`, `notificationPreferences`, `releaseScope` (`mode`, `allowedCategories`, `allowedAssetIds`, `excludedAssetIds`), `recoveryInstructions`.
+
+### 27. `emergencyaccessrequests` (`backend/models/EmergencyAccessRequest.js`)
+- `ownerUserId`, `policyId`, `vaultId`, `requesterContactId`, `requesterUserId`, `claimedEmergencyType` (`"death"` | `"incapacity"`), `reason`, `supportingInfo`, `linkedEmergencyReviewId` (informational only), `status` (`"pending_review"` | `"waiting_period"` | `"recovery_authorized"` | `"rejected"` | `"disputed"` | `"cancelled"`), `singleActiveLock` (partial unique), `idempotencyKey` (partial unique), `verification` (`status`, `outcome`, `method`, `evidenceSummary`, `reviewNotes`, `reviewerUserId`, `reviewedAt`, `legallyConclusive: false`), `approvalsCount`, `rejectionsCount`, `boundShareSetId`, `boundShareTargetType`, `boundReleaseKekVersion`, `boundPolicyVersion`, `boundVaultKeyVersion`, waiting/dispute/cancellation timestamps, `processingLockUntil`.
+
+### 28. `emergencyaccessdecisions` (`backend/models/EmergencyAccessDecision.js`)
+- `requestId`, `ownerUserId`, `trustedContactId`, `voterUserId`, `decision` (`"approve"` | `"reject"`), `reason`, `decidedAt`. Unique `{ requestId: 1, voterUserId: 1 }` and `{ requestId: 1, trustedContactId: 1 }`.
+
+### 29. `emergencysharecontributions` (`backend/models/EmergencyShareContribution.js`)
+- `requestId`, `ownerUserId`, `vaultId`, `shareSetId`, `shareTargetType`, `releaseKekVersion`, `vaultKeyVersion`, `contributorContactId`, `contributorUserId`, `sourceShareId`, `shareIndex`, `targetRecipientUserId`, `targetRecipientKeyId`, `targetRecipientKeyVersion`, `targetRecipientKeyFingerprint`, `ephemeralPublicKeySpkiB64`, `encryptedContributionCiphertext`, `encryptionIV`, `contributedAt`. Unique `{ requestId: 1, contributorUserId: 1 }` and `{ requestId: 1, shareIndex: 1 }`.
+
+### 30. `emergencyassetkeygrants` (`backend/models/EmergencyAssetKeyGrant.js`)
+- `_id`: ObjectId
+- `ownerUserId`: ObjectId (ref `User`)
+- `vaultId`: ObjectId (ref `Vault`)
+- `assetId`: ObjectId (ref `DigitalAsset`)
+- `releaseKekVersion`: Number (`>= 1`, must match current `Vault.releaseKekVersion`)
+- `policyVersion`: Number (`>= 1`, must match current `EmergencyAccessPolicy.policyVersion`)
+- `dekVersion`: Number (`>= 1`, matches `DigitalAsset.dekVersion` wrapped inside)
+- `wrappedAssetDek`: String (Base64 AES-256-GCM wrapped asset DEK under `Emergency ReleaseKEK` with `DEP-EMERGENCY-GRANT-v1` AAD; never plaintext)
+- `wrappingIV`: String (Base64 12-byte 96-bit CSPRNG IV)
+- `encryptionAlgorithm`: Enum (`"AES-256-GCM"`)
+- `status`: Enum (`"active"`, `"revoked"`, `"superseded"`)
+- `revokedAt`: Date | null, `revocationReason`: String | null
+- Indexes: `uniq_active_emergency_grant_per_owner_asset` partial unique on `{ ownerUserId: 1, assetId: 1 }` where `{ status: "active" }`; `{ ownerUserId: 1, releaseKekVersion: 1, policyVersion: 1, status: 1 }`; `{ assetId: 1, status: 1 }`.

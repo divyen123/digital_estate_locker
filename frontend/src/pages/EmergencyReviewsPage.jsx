@@ -91,13 +91,22 @@ export default function EmergencyReviewsPage() {
           </p>
         </div>
 
-        <Link
-          to="/dead-mans-switch"
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] no-underline hover:border-emerald-400/70"
-        >
-          <TimerReset className="size-4" aria-hidden="true" />
-          <span>Dead-Man&apos;s Switch Settings</span>
-        </Link>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            to="/dead-mans-switch"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] no-underline hover:border-emerald-400/70"
+          >
+            <TimerReset className="size-4" aria-hidden="true" />
+            <span>Dead-Man&apos;s Switch Settings</span>
+          </Link>
+          <Link
+            to="/emergency-access"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--accent-emerald)] px-4 py-2 text-xs font-semibold text-[var(--accent-emerald-ink)] no-underline hover:bg-[#34d399]"
+          >
+            <ShieldAlert className="size-4" aria-hidden="true" />
+            <span>Emergency Access &amp; Recovery</span>
+          </Link>
+        </div>
       </div>
 
       <StatusAlert

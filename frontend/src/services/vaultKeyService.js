@@ -62,7 +62,7 @@ export async function generateVaultMasterKey() {
       rawVmkBytes,
       { name: "AES-GCM", length: 256 },
       true,
-      ["encrypt", "decrypt"]
+      ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
     );
   } finally {
     rawVmkBytes.fill(0);
@@ -205,7 +205,7 @@ export async function unwrapVaultMasterKey({ envelope, passphrase }) {
       },
       { name: "AES-GCM", length: 256 },
       true,
-      ["encrypt", "decrypt"]
+      ["encrypt", "decrypt", "wrapKey", "unwrapKey"]
     );
   } catch {
     throw new Error(
@@ -263,4 +263,247 @@ export async function rewrapExistingMasterKey({
     encryptionVersion,
     expectedKeyVersion: currentKeyVersion,
   };
+}
+
+export function buildReleaseKekWrapAad({
+  userId,
+  releaseKekVersion = 1,
+  releaseKekVaultKeyVersion = 1,
+}) {
+  return new TextEncoder().encode(
+    `DEP-RELEASE-KEK-WRAP-v1|${String(userId)}|${Number(releaseKekVersion)}|${Number(releaseKekVaultKeyVersion)}`
+  );
+}
+
+export function buildOwnerDekAad({
+  userId,
+  assetId,
+  dekVersion = 1,
+  ownerDekVaultKeyVersion = 1,
+}) {
+  return new TextEncoder().encode(
+    `DEP-ASSET-DEK-OWNER-v2|${String(userId)}|${String(assetId)}|${Number(dekVersion)}|${Number(ownerDekVaultKeyVersion)}`
+  );
+}
+
+export function buildEmergencyGrantAad({
+  ownerUserId,
+  assetId,
+  releaseKekVersion,
+  policyVersion,
+  dekVersion = 1,
+}) {
+  return new TextEncoder().encode(
+    `DEP-EMERGENCY-GRANT-v2|${String(ownerUserId)}|${String(assetId)}|${Number(releaseKekVersion)}|${Number(policyVersion)}|${Number(dekVersion)}`
+  );
+}
+
+/**
+ * Generates an independent random 256-bit Emergency Release KEK completely distinct
+ * from the owner's global VMK. Never derived from VMK or account password.
+ */
+export async function generateEmergencyReleaseKek() {
+  const rawBytes = crypto.getRandomValues(new Uint8Array(32));
+  try {
+    return await crypto.subtle.importKey(
+      "raw",
+      rawBytes,
+      { name: "AES-GCM", length: 256 },
+      true,
+      ["wrapKey", "unwrapKey"]
+    );
+  } finally {
+    rawBytes.fill(0);
+  }
+}
+
+export async function wrapReleaseKekWithVmk({
+  releaseKek,
+  vmkKey,
+  userId,
+  releaseKekVersion = 1,
+  releaseKekVaultKeyVersion = 1,
+}) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = buildReleaseKekWrapAad({
+    userId,
+    releaseKekVersion,
+    releaseKekVaultKeyVersion,
+  });
+  const wrapped = await crypto.subtle.wrapKey("raw", releaseKek, vmkKey, {
+    name: "AES-GCM",
+    iv,
+    additionalData: aad,
+  });
+
+  return {
+    wrappedEmergencyReleaseKek: bytesToBase64(new Uint8Array(wrapped)),
+    releaseKekIv: bytesToBase64(iv),
+    releaseKekVaultKeyVersion,
+  };
+}
+
+export async function unwrapReleaseKekWithVmk({
+  envelope,
+  vmkKey,
+  userId,
+  extractable = true,
+}) {
+  if (!envelope?.wrappedEmergencyReleaseKek || !envelope?.releaseKekIv) {
+    throw new Error("Emergency ReleaseKEK is not initialized in your vault.");
+  }
+  const releaseKekVersion = envelope.releaseKekVersion || 1;
+  const releaseKekVaultKeyVersion =
+    envelope.releaseKekVaultKeyVersion || envelope.keyVersion || 1;
+
+  return crypto.subtle.unwrapKey(
+    "raw",
+    base64ToBytes(envelope.wrappedEmergencyReleaseKek),
+    vmkKey,
+    {
+      name: "AES-GCM",
+      iv: base64ToBytes(envelope.releaseKekIv),
+      additionalData: buildReleaseKekWrapAad({
+        userId: userId || envelope.userId,
+        releaseKekVersion,
+        releaseKekVaultKeyVersion,
+      }),
+    },
+    { name: "AES-GCM", length: 256 },
+    extractable,
+    ["wrapKey", "unwrapKey"]
+  );
+}
+
+/**
+ * Generates a fresh 256-bit random Data Encryption Key (DEK) for a single asset.
+ */
+export async function generateAssetDek() {
+  const rawDek = crypto.getRandomValues(new Uint8Array(32));
+  try {
+    return await crypto.subtle.importKey(
+      "raw",
+      rawDek,
+      { name: "AES-GCM", length: 256 },
+      true,
+      ["encrypt", "decrypt"]
+    );
+  } finally {
+    rawDek.fill(0);
+  }
+}
+
+export async function wrapAssetDekForOwner({
+  dekKey,
+  vmkKey,
+  userId,
+  assetId,
+  dekVersion = 1,
+  ownerDekVaultKeyVersion = 1,
+}) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = buildOwnerDekAad({
+    userId,
+    assetId,
+    dekVersion,
+    ownerDekVaultKeyVersion,
+  });
+  const wrapped = await crypto.subtle.wrapKey("raw", dekKey, vmkKey, {
+    name: "AES-GCM",
+    iv,
+    additionalData: aad,
+  });
+  return {
+    ownerWrappedDek: bytesToBase64(new Uint8Array(wrapped)),
+    ownerDekIv: bytesToBase64(iv),
+    ownerDekVaultKeyVersion,
+    dekVersion,
+  };
+}
+
+export async function unwrapAssetDekForOwner({
+  asset,
+  vmkKey,
+  userId,
+  extractable = false,
+}) {
+  const ownerId = asset.userId || userId;
+  const dekVersion = asset.dekVersion || 1;
+  const ownerDekVaultKeyVersion = asset.ownerDekVaultKeyVersion || 1;
+
+  return crypto.subtle.unwrapKey(
+    "raw",
+    base64ToBytes(asset.ownerWrappedDek),
+    vmkKey,
+    {
+      name: "AES-GCM",
+      iv: base64ToBytes(asset.ownerDekIv),
+      additionalData: buildOwnerDekAad({
+        userId: ownerId,
+        assetId: asset.id,
+        dekVersion,
+        ownerDekVaultKeyVersion,
+      }),
+    },
+    { name: "AES-GCM", length: 256 },
+    extractable,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function wrapAssetDekForEmergencyGrant({
+  dekKey,
+  releaseKek,
+  ownerUserId,
+  assetId,
+  releaseKekVersion,
+  policyVersion,
+  dekVersion = 1,
+}) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = buildEmergencyGrantAad({
+    ownerUserId,
+    assetId,
+    releaseKekVersion,
+    policyVersion,
+    dekVersion,
+  });
+  const wrapped = await crypto.subtle.wrapKey("raw", dekKey, releaseKek, {
+    name: "AES-GCM",
+    iv,
+    additionalData: aad,
+  });
+  return {
+    assetId: String(assetId),
+    releaseKekVersion,
+    policyVersion,
+    dekVersion,
+    wrappedAssetDek: bytesToBase64(new Uint8Array(wrapped)),
+    wrappingIV: bytesToBase64(iv),
+  };
+}
+
+export async function unwrapAssetDekFromEmergencyGrant({
+  grant,
+  releaseKek,
+}) {
+  return crypto.subtle.unwrapKey(
+    "raw",
+    base64ToBytes(grant.wrappedAssetDek),
+    releaseKek,
+    {
+      name: "AES-GCM",
+      iv: base64ToBytes(grant.wrappingIV),
+      additionalData: buildEmergencyGrantAad({
+        ownerUserId: grant.ownerUserId,
+        assetId: grant.assetId,
+        releaseKekVersion: grant.releaseKekVersion,
+        policyVersion: grant.policyVersion,
+        dekVersion: grant.dekVersion || 1,
+      }),
+    },
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
 }

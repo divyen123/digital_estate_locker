@@ -25,7 +25,7 @@
 | Trusted-contact invitations, role permissions & immutable audit logs | **Implemented** | Phase 5 |
 | Verified ECDH P-256 recipient public-key PKI & ECIES share wrapping | **Implemented** | Phase 5 |
 | Dead-Man's Switch liveness check-ins, grace periods & emergency reviews | **Implemented** | Phase 6 |
-| Automated emergency key reconstruction, quorum release & cooling-off release | *Planned* | Future Phase |
+| Emergency access policy, independent verification, quorum & cryptographically isolated ReleaseKEK Shamir recovery | **Implemented** | Phase 7 |
 
 ---
 
@@ -52,11 +52,11 @@
 5. **Lifecycle & Revocation Coupling (`authController.js`, `securityController.js`):**
    - Password reset, global session revocation, individual session revocation, remote trusted-device revocation, current trusted-device revocation, and logout revoke matching `AppUnlockGrant` records so unlock grants can never outlive their parent session or trust boundary.
 
-6. **Zero-Plaintext Digital Asset Vault (`vaultKeyService.js`, `vaultCryptoService.js`, `vaultController.js`, `assetController.js`):**
-   - A cryptographically random 256-bit Vault Master Key (`VMK`) is generated strictly in the browser via `crypto.getRandomValues` and wrapped with a non-extractable AES-256-GCM wrapping key derived from a separate Vault Passphrase via `hash-wasm` Argon2id (`memoryCost: 65536` KiB / 64 MiB, `timeCost: 3`, `parallelism: 1`, `hashLength: 32`, unique random salt).
-   - Server pre-allocates `assetId` and `fileId` values signed with HMAC-SHA256 (`allocationToken`) so Web Crypto AES-256-GCM encryption binds every title, payload JSON, encrypted filename, and uploaded file binary using strict Additional Authenticated Data (`AAD`) tying ciphertexts to owner `userId`, record ID, and version.
-   - Distinct CSPRNG 96-bit IVs are enforced per field (`titleIV !== encryptionIV`, `fileNameIV !== encryptionIV`) and validated on the backend.
-   - Plaintext asset names, fields, filenames, passphrases, and raw VMK bytes are never sent to the API or persisted in MongoDB; active RAM keys and decrypted caches are purged alongside Object URL revocation whenever Vault locks, App Lock locks/expires, the page reloads, or the user logs out.
+6. **Zero-Plaintext Digital Asset Vault & Per-Asset DEK Hierarchy (`vaultKeyService.js`, `vaultCryptoService.js`, `vaultController.js`, `assetController.js`, `vaultMigrationController.js`):**
+   - A cryptographically random 256-bit Owner Vault Master Key (`VMK`) is generated strictly in the browser via `crypto.getRandomValues` and wrapped with a non-extractable AES-256-GCM wrapping key derived from a separate Vault Passphrase via `hash-wasm` Argon2id (`memoryCost: 65536` KiB / 64 MiB, `timeCost: 3`, `parallelism: 1`, `hashLength: 32`, unique random salt).
+   - Every new `v2` digital asset receives its own random 256-bit Data Encryption Key (`assetDEK`) generated in Web Crypto. The owner encrypts asset titles, payloads, filenames, and document blobs under that unique `assetDEK` (`encryptionVersion: 2`), and wraps `assetDEK` under the owner `VMK` (`ownerWrappedDek`, AAD `DEP-OWNER-DEK-v1|...`). Legacy `v1` records remain readable/editable cleanly alongside crash-safe resumable `v1 -> v2` migration.
+   - Server pre-allocates `assetId`, `fileId`, and `shareSetId` values signed with HMAC-SHA256 (`allocationToken`) so Web Crypto AES-256-GCM encryption binds every ciphertext via Additional Authenticated Data (`AAD`). Distinct CSPRNG 96-bit IVs are enforced per wrapped key and field.
+   - Plaintext asset names, fields, filenames, passphrases, raw VMKs, raw DEKs, and raw ReleaseKEKs never touch the API or MongoDB; active RAM keys, unwrapped DEK maps, and tracked Object URLs are cleared whenever Vault locks, App Lock locks/expires, an emergency viewer is idle for 5 minutes or loses session auth, the page reloads, or the user logs out.
    - Vault routes strictly require both an authenticated Phase 2 session (`requireAuth`) and an enabled, currently unlocked Phase 3 App Lock (`requireVaultUnlock`).
 
 7. **Trusted Contacts, Verified ECDH PKI & Client-Side Shamir Key Sharing (`recipientKeyService.js`, `shamirShareService.js`, `trustedContactController.js`, `recipientKeyController.js`, `recoveryController.js`):**
@@ -72,8 +72,17 @@
    - Background evaluation claims records atomically via `processingLockUntil`, deduplicates events with unique `idempotencyKey` / `dedupKey` indexes, caps batch sizes (`50`), and enforces cancellation guards so retries never fire after cancellation.
    - Missing check-ins and grace expirations **never** reconstruct the VMK, distribute Shamir shares, decrypt vault assets, or broaden `recovery_participant` permissions. Only active `emergency_contact` contacts and explicitly owner-opted contacts (`receiveEmergencyNotifications: true`) receive status notices and review acknowledgement access.
 
+9. **Emergency Access Policy, Independent Verification, Multi-Party Approval & Cryptographic ReleaseKEK Recovery (`emergencyAccessService.js`, `emergencyAccessController.js`, `shamirShareService.js`):**
+   - Owner emergency policy cleanly separates emergency approval quorum from Shamir `t-of-n` reconstruction threshold, requires `eligibleContactIds.length >= approvalThreshold + 1` (preventing self-approval deadlocks), enforces explicit non-blanket release modes (`selected_categories`, `selected_assets`, `categories_plus_assets`), and gives `excludedAssetIds` absolute precedence over allowlists.
+   - A dedicated random 256-bit `Emergency ReleaseKEK` (never equal to or derived from owner `VMK`) is split across `emergency_release_kek` Shamir shares (`DEP-SHAMIR-ECIES-v2`). Legacy `vault_master_key` shares are strictly blocked (`409 LEGACY_VMK_SHARE_SET_FORBIDDEN`) from emergency recovery. Permitted v2 asset DEKs are explicitly wrapped under `Emergency ReleaseKEK` (`EmergencyAssetKeyGrant`), while excluded assets have zero grants and remain undecryptable even with direct MongoDB ciphertext + `ReleaseKEK` access.
+   - Narrowing scope or excluding previously permitted assets immediately revokes stale grants, marks `Vault.releaseKekRotationRequired = true`, invalidates active emergency share sets, and blocks stale recovery until the owner rotates `ReleaseKEK` and regenerates emergency shares. Extending `waitingPeriodDays`, changing `designatedVerifierContactIds`, or removing contacts re-evaluates active requests and demotes non-qualifying requests cleanly.
+   - Dead-Man's Switch missed check-ins, grace expiration, and Phase 6 `EmergencyReview` acknowledgements never satisfy `verification.status === "verified"`; independent manual verification (`legallyConclusive: false`) is strictly required from a non-requester authorized verifier.
+   - Recovery participants re-wrap their decrypted Shamir share locally via ephemeral ECDH P-256 + HKDF-SHA256 + AES-256-GCM to a single authorized target recipient's verified key (`DEP-EMERGENCY-CONTRIB-ECIES-v2`); target browsers reconstruct ONLY a non-extractable `Emergency ReleaseKEK` `CryptoKey` in RAM, unwrap ONLY authorized `EmergencyAssetKeyGrant` envelopes, and decrypt permitted v2 records and attachments.
+
 ---
 
-## 3. Planned Security Controls (Future Phases)
+## 3. Honest Architectural Security Boundaries
 
-- **Future Emergency Recovery Release:** Death/incapacitation proof verification, quorum approval governance, post-quorum cooling-off veto window, and orchestrated Shamir VMK reconstruction & release.
+- **Legacy `v1` Migration Boundary:** Unmigrated `v1` assets share the pre-upgrade VMK envelope and cannot enforce cryptographic per-asset exclusions until migrated via `/api/vault/migration` to `v2` per-asset DEKs; legacy `v1` records are omitted from Phase 7 `EmergencyAssetKeyGrant` distribution cleanly.
+- **Browser JavaScript Memory Caveat:** Mutable `Uint8Array`/`ArrayBuffer` key copies are zeroed via `.fill(0)` in `finally` blocks, Web Crypto `CryptoKey` objects mark `extractable: false` after import where feasible, and Object URLs are revoked promptly; however, standard browser JavaScript cannot deterministically scrub V8 immutable strings or transient garbage-collected buffers.
+- **Non-Retroactive Key Disclosure Caveat:** Rotating `Emergency ReleaseKEK` and regenerating shares immediately blocks any future server-mediated use of older share sets, grants, or requests, but cannot erase plaintext data or key material already decrypted or copied offline by an authorized recipient prior to rotation.

@@ -137,8 +137,8 @@ export async function updateRecoveryConfiguration(payload) {
   return data;
 }
 
-export async function prepareRecoveryShareSet() {
-  const { data } = await apiClient.post("/api/recovery/share-sets/prepare");
+export async function prepareRecoveryShareSet(payload = {}) {
+  const { data } = await apiClient.post("/api/recovery/share-sets/prepare", payload);
   return data;
 }
 

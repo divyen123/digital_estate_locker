@@ -49,6 +49,15 @@ const recoveryConfigurationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    activeEmergencyShareSetId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "KeyShareSet",
+      default: null,
+    },
+    emergencyNeedsRegeneration: {
+      type: Boolean,
+      default: false,
+    },
     lastConfiguredAt: {
       type: Date,
       default: Date.now,
@@ -71,6 +80,10 @@ recoveryConfigurationSchema.methods.toSafeObject = function toSafeObject() {
       : [],
     activeShareSetId: this.activeShareSetId ? String(this.activeShareSetId) : null,
     needsRegeneration: Boolean(this.needsRegeneration),
+    activeEmergencyShareSetId: this.activeEmergencyShareSetId
+      ? String(this.activeEmergencyShareSetId)
+      : null,
+    emergencyNeedsRegeneration: Boolean(this.emergencyNeedsRegeneration),
     lastConfiguredAt: this.lastConfiguredAt,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,

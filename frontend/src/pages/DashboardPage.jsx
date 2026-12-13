@@ -8,6 +8,7 @@ import {
   Lock,
   MonitorSmartphone,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   TimerReset,
   Users,
@@ -23,20 +24,9 @@ import { extractApiError } from "../services/api";
 import { fetchProtectedAppLockDemo } from "../services/appLockService";
 import { formatDateTime } from "../utils/dateFormat";
 
-const UPCOMING_ROADMAP_MODULES = [
-  {
-    title: "Controlled Emergency Key Reconstruction & Release",
-    status: "Planned · Future Phase",
-    detail:
-      "Multi-party quorum approval, cooling-off verification, and authorized threshold reconstruction & selective asset release.",
-    icon: TimerReset,
-  },
-];
-
 /**
  * Authenticated workspace dashboard displaying verified account posture,
- * Phase 2 security controls, Phase 3 App Lock, Phase 4 Digital Asset Vault summary,
- * live system health, and upcoming Phase 5 roadmap.
+ * Phase 2–7 security, vault, trusted contact, check-in, and emergency recovery modules.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -411,48 +401,47 @@ export default function DashboardPage() {
       {/* Phase 6 Dead-Man's Switch Check-In Posture */}
       <DeadMansSwitchDashboardCard />
 
-      <section aria-labelledby="roadmap-modules-heading" className="space-y-4">
-        <div className="space-y-1">
-          <h2
-            id="roadmap-modules-heading"
-            className="text-xl font-semibold text-[var(--text-primary)]"
-          >
-            Upcoming Estate Continuity Modules
-          </h2>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Scheduled for future phases. Automatic Shamir key reconstruction and
-            live inheritance transfer remain intentionally inactive during Phase 6.
-          </p>
+      {/* Phase 7 Emergency Access & Controlled Inheritance */}
+      <section
+        aria-labelledby="emergency-access-dashboard-heading"
+        className="estate-card rounded-2xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-emerald-bright)]">
+              Phase 7 · Controlled Emergency Access &amp; Inheritance
+            </p>
+            <h2
+              id="emergency-access-dashboard-heading"
+              className="text-lg font-semibold text-[var(--text-primary)]"
+            >
+              Emergency Access Policy &amp; Multi-Party Recovery
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              to="/emergency-access/settings"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border-control)] bg-[var(--bg-surface)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] no-underline transition-colors hover:border-emerald-400/70"
+            >
+              <ShieldAlert className="size-4" aria-hidden="true" />
+              <span>Emergency Policy</span>
+            </Link>
+            <Link
+              to="/emergency-access"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-[var(--accent-emerald-ink)] no-underline transition-colors hover:bg-emerald-400"
+            >
+              <KeyRound className="size-4" aria-hidden="true" />
+              <span>Requests &amp; Recovery</span>
+            </Link>
+          </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          {UPCOMING_ROADMAP_MODULES.map((item) => {
-            const Icon = item.icon;
-            return (
-              <article
-                key={item.title}
-                className="estate-card flex flex-col justify-between gap-4 rounded-2xl p-6"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex size-10 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-[var(--accent-emerald-bright)]">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
-                      {item.status}
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-[var(--text-primary)]">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-[var(--text-secondary)]">
-                    {item.detail}
-                  </p>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Configure eligible emergency contacts, separate approval quorum,
+          mandatory independent verification, post-approval waiting windows, private
+          asset exclusions, and controlled Shamir threshold vault recovery.
+        </p>
       </section>
     </div>
   );

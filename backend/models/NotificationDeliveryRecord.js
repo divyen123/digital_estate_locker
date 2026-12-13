@@ -7,6 +7,14 @@ export const NOTIFICATION_TYPES = [
   "owner_emergency_review_notice",
   "contact_emergency_review_notice",
   "contact_review_cancelled_notice",
+  "emergency_access_requested_owner",
+  "emergency_access_requested_contact",
+  "emergency_access_verification_updated",
+  "emergency_access_waiting_started_owner",
+  "emergency_access_waiting_started_contact",
+  "emergency_access_authorized",
+  "emergency_access_disputed",
+  "emergency_access_cancelled",
 ];
 
 export const NOTIFICATION_DELIVERY_STATUSES = [
@@ -28,7 +36,7 @@ const notificationDeliveryRecordSchema = new mongoose.Schema(
     configurationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "DeadMansSwitchConfiguration",
-      required: true,
+      default: null,
     },
     recipientUserId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -44,7 +52,13 @@ const notificationDeliveryRecordSchema = new mongoose.Schema(
     },
     recipientRole: {
       type: String,
-      enum: ["owner", "trusted_contact", "recovery_participant", "emergency_contact"],
+      enum: [
+        "owner",
+        "trusted_contact",
+        "recovery_participant",
+        "emergency_contact",
+        "designated_verifier",
+      ],
       required: true,
     },
     trustedContactId: {
@@ -78,6 +92,11 @@ const notificationDeliveryRecordSchema = new mongoose.Schema(
     relatedReviewId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "EmergencyReview",
+      default: null,
+    },
+    relatedEmergencyRequestId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EmergencyAccessRequest",
       default: null,
     },
     status: {

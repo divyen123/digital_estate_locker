@@ -29,7 +29,7 @@ function extractSafeErrorCode(error) {
  */
 export async function deliverTrackedEmail({
   ownerUserId,
-  configurationId,
+  configurationId = null,
   recipientUserId,
   recipientEmail,
   recipientRole,
@@ -38,6 +38,8 @@ export async function deliverTrackedEmail({
   dedupKey,
   relatedMissedEventId = null,
   relatedReviewId = null,
+  relatedEmergencyRequestId = null,
+  targetAuditEventType = null,
   sendFn,
   now = new Date(),
 }) {
@@ -58,6 +60,7 @@ export async function deliverTrackedEmail({
           dedupKey,
           relatedMissedEventId,
           relatedReviewId,
+          relatedEmergencyRequestId,
           status: "pending",
           attempts: 0,
           maxAttempts: 3,
@@ -104,6 +107,7 @@ export async function deliverTrackedEmail({
     targetContactId: trustedContactId,
     targetMissedCheckInId: relatedMissedEventId,
     targetReviewId: relatedReviewId,
+    targetEmergencyRequestId: relatedEmergencyRequestId,
     outcome: "success",
     details: `Scheduled ${notificationType} (${recipientRole}).`,
   }).catch(() => {});
@@ -118,9 +122,10 @@ export async function deliverTrackedEmail({
     await claimed.save();
 
     const auditType =
-      notificationType === "contact_emergency_review_notice"
+      targetAuditEventType ||
+      (notificationType === "contact_emergency_review_notice"
         ? "EMERGENCY_CONTACT_NOTIFIED"
-        : "REMINDER_DELIVERED";
+        : "REMINDER_DELIVERED");
 
     await recordPhase5AuditEvent({
       ownerUserId,
@@ -130,6 +135,7 @@ export async function deliverTrackedEmail({
       targetContactId: trustedContactId,
       targetMissedCheckInId: relatedMissedEventId,
       targetReviewId: relatedReviewId,
+      targetEmergencyRequestId: relatedEmergencyRequestId,
       outcome: "success",
       details: `Delivered ${notificationType} to ${claimed.recipientEmail}.`,
     }).catch(() => {});
@@ -153,6 +159,7 @@ export async function deliverTrackedEmail({
       targetContactId: trustedContactId,
       targetMissedCheckInId: relatedMissedEventId,
       targetReviewId: relatedReviewId,
+      targetEmergencyRequestId: relatedEmergencyRequestId,
       outcome: "rejected",
       details: `Failed ${notificationType} (${safeCode}); attempt ${claimed.attempts}/${claimed.maxAttempts}.`,
     }).catch(() => {});
@@ -346,6 +353,7 @@ export async function processNotificationRetries({
 } = {}) {
   const dueRetries = await NotificationDeliveryRecord.find({
     status: "failed",
+    relatedEmergencyRequestId: null,
     nextAttemptAt: { $lte: now },
   })
     .sort({ nextAttemptAt: 1 })

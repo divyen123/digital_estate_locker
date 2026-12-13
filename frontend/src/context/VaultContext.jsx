@@ -4,6 +4,8 @@ import { useAppLock } from "../hooks/useAppLock";
 import { useAuth } from "../hooks/useAuth";
 import { extractApiError } from "../services/api";
 import {
+  commitAssetMigrationServer,
+  confirmAssetMigrationServer,
   createEncryptedAsset,
   deleteEncryptedAsset,
   deleteEncryptedAssetFile,
@@ -11,26 +13,40 @@ import {
   fetchEncryptedAssetById,
   fetchEncryptedAssets,
   fetchVaultKeyEnvelope,
+  fetchVaultMigrationStatus,
   fetchVaultStatus,
   lockVaultServer,
   prepareAssetAllocation,
+  prepareAssetMigrationServer,
   prepareFileAllocation,
+  rollbackAssetMigrationServer,
   setupVaultEnvelope,
+  stageFileMigrationUpload,
   updateEncryptedAsset,
   updateVaultKeyEnvelope,
   uploadEncryptedAssetFile,
+  upsertReleaseKekEnvelope,
 } from "../services/vaultApiService";
+import { fetchEmergencyPolicyOverview } from "../services/emergencyAccessApiService";
 import {
   decryptAssetRecord,
   decryptDownloadedFile,
   encryptAssetRecord,
+  encryptAssetRecordV2,
   encryptFileForUpload,
   inspectAndValidateLocalFile,
 } from "../services/vaultCryptoService";
 import {
   createVaultSetupPayload,
+  generateAssetDek,
+  generateEmergencyReleaseKek,
   rewrapExistingMasterKey,
+  unwrapAssetDekForOwner,
+  unwrapReleaseKekWithVmk,
   unwrapVaultMasterKey,
+  wrapAssetDekForEmergencyGrant,
+  wrapAssetDekForOwner,
+  wrapReleaseKekWithVmk,
 } from "../services/vaultKeyService";
 import {
   clearUnlockedVmk,
@@ -351,7 +367,11 @@ export function VaultProvider({ children }) {
         throw new Error("Server asset allocation failed.");
       }
 
-      const cipherPayload = await encryptAssetRecord({
+      const envMeta =
+        vaultStatus?.vaultSummary || (await fetchVaultKeyEnvelope())?.envelope;
+      const ownerDekVaultKeyVersion = envMeta?.keyVersion || 1;
+
+      const { payload: cipherPayload } = await encryptAssetRecordV2({
         vmkKey,
         title,
         category,
@@ -359,7 +379,8 @@ export function VaultProvider({ children }) {
         userId: alloc.userId || currentUserId,
         assetId: alloc.assetId,
         assetVersion: alloc.assetVersion || 1,
-        encryptionVersion: alloc.encryptionVersion || 1,
+        dekVersion: 1,
+        ownerDekVaultKeyVersion,
       });
 
       const createdRes = await createEncryptedAsset({
@@ -376,7 +397,13 @@ export function VaultProvider({ children }) {
       await loadDecryptedAssets({ page: pagination.page, limit: pagination.limit });
       return decrypted;
     },
-    [currentUserId, loadDecryptedAssets, pagination.limit, pagination.page]
+    [
+      currentUserId,
+      loadDecryptedAssets,
+      pagination.limit,
+      pagination.page,
+      vaultStatus?.vaultSummary,
+    ]
   );
 
   const fetchAndDecryptAsset = useCallback(
@@ -403,16 +430,46 @@ export function VaultProvider({ children }) {
       }
 
       const nextVersion = Number(expectedAssetVersion) + 1;
-      const cipherPayload = await encryptAssetRecord({
-        vmkKey,
-        title,
-        category,
-        fields,
-        userId: currentUserId,
-        assetId,
-        assetVersion: nextVersion,
-        encryptionVersion: 1,
-      });
+      const currentRes = await fetchEncryptedAssetById(assetId);
+      const currentAsset = currentRes?.asset;
+      if (!currentAsset) {
+        throw new Error("Asset record could not be loaded for update.");
+      }
+
+      let cipherPayload;
+      if ((currentAsset.keyFormatVersion || 1) === 2) {
+        const dekKey = await unwrapAssetDekForOwner({
+          asset: currentAsset,
+          vmkKey,
+          userId: currentUserId,
+          extractable: false,
+        });
+        const encRes = await encryptAssetRecordV2({
+          vmkKey,
+          existingDekKey: dekKey,
+          title,
+          category,
+          fields,
+          userId: currentUserId,
+          assetId,
+          assetVersion: nextVersion,
+          dekVersion: currentAsset.dekVersion || 1,
+          ownerDekVaultKeyVersion:
+            currentAsset.ownerDekVaultKeyVersion || 1,
+        });
+        cipherPayload = encRes.payload;
+      } else {
+        cipherPayload = await encryptAssetRecord({
+          vmkKey,
+          title,
+          category,
+          fields,
+          userId: currentUserId,
+          assetId,
+          assetVersion: nextVersion,
+          encryptionVersion: 1,
+        });
+      }
 
       const res = await updateEncryptedAsset(assetId, {
         ...cipherPayload,
@@ -457,15 +514,27 @@ export function VaultProvider({ children }) {
         alloc.allowedMimeTypes
       );
 
+      let uploadKey = vmkKey;
+      const targetFormatVersion = alloc.keyFormatVersion || 1;
+      if (targetFormatVersion === 2) {
+        const assetRes = await fetchEncryptedAssetById(assetId);
+        uploadKey = await unwrapAssetDekForOwner({
+          asset: assetRes.asset,
+          vmkKey,
+          userId: currentUserId,
+          extractable: false,
+        });
+      }
+
       const encryptedFile = await encryptFileForUpload({
-        vmkKey,
+        vmkKey: uploadKey,
         file,
         sanitizedName: inspected.sanitizedName,
         verifiedMimeType: inspected.verifiedMimeType,
         userId: alloc.userId || currentUserId,
         assetId,
         fileId: alloc.fileId,
-        encryptionVersion: alloc.encryptionVersion || 1,
+        encryptionVersion: targetFormatVersion === 2 ? 2 : 1,
       });
 
       const formData = new FormData();
@@ -479,6 +548,7 @@ export function VaultProvider({ children }) {
         "encryptionVersion",
         String(encryptedFile.encryptionVersion)
       );
+      formData.append("keyFormatVersion", String(targetFormatVersion));
       formData.append("encryptedFile", encryptedFile.encryptedBlob, "blob.enc");
 
       const uploadRes = await uploadEncryptedAssetFile(
@@ -492,10 +562,22 @@ export function VaultProvider({ children }) {
   );
 
   const decryptAndOpenFile = useCallback(
-    async ({ assetId, fileMeta }) => {
+    async ({ assetId, fileMeta, asset = null }) => {
       const vmkKey = getUnlockedVmk();
       if (!vmkKey || !currentUserId) {
         throw new Error("Vault is locked.");
+      }
+
+      let resolvedAsset =
+        asset ||
+        decryptedAssets.find((a) => a.id === assetId) ||
+        null;
+      if (
+        (fileMeta.keyFormatVersion === 2 || resolvedAsset?.keyFormatVersion === 2) &&
+        !resolvedAsset?.ownerWrappedDek
+      ) {
+        const res = await fetchEncryptedAssetById(assetId);
+        resolvedAsset = res?.asset || null;
       }
 
       const encryptedArrayBuffer = await downloadEncryptedAssetFile(
@@ -506,6 +588,7 @@ export function VaultProvider({ children }) {
       const { decryptedBlob, decryptedFileName, mimeType } =
         await decryptDownloadedFile({
           vmkKey,
+          asset: resolvedAsset,
           encryptedArrayBuffer,
           fileMeta,
           userId: currentUserId,
@@ -520,7 +603,288 @@ export function VaultProvider({ children }) {
         decryptedBlob,
       };
     },
-    [currentUserId]
+    [currentUserId, decryptedAssets]
+  );
+
+  const ensureReleaseKekInitialized = useCallback(async () => {
+    const vmkKey = getUnlockedVmk();
+    if (!vmkKey || !currentUserId) {
+      throw new Error("Unlock your vault before initializing ReleaseKEK.");
+    }
+
+    const envRes = await fetchVaultKeyEnvelope();
+    let envelope = envRes?.envelope;
+    if (!envelope) {
+      throw new Error("Vault key envelope not found.");
+    }
+
+    if (envelope.wrappedEmergencyReleaseKek && envelope.releaseKekVersion >= 1) {
+      const releaseKek = await unwrapReleaseKekWithVmk({
+        envelope,
+        vmkKey,
+        userId: currentUserId,
+        extractable: true,
+      });
+      return { envelope, releaseKek };
+    }
+
+    const releaseKek = await generateEmergencyReleaseKek();
+    const wrappedPayload = await wrapReleaseKekWithVmk({
+      releaseKek,
+      vmkKey,
+      userId: currentUserId,
+      releaseKekVersion: 1,
+      releaseKekVaultKeyVersion: envelope.keyVersion || 1,
+    });
+    const saved = await upsertReleaseKekEnvelope({
+      ...wrappedPayload,
+      expectedReleaseKekVersion: envelope.releaseKekVersion || 0,
+    });
+    envelope = saved?.envelope || envelope;
+    await refreshVaultStatus();
+    return { envelope, releaseKek };
+  }, [currentUserId, refreshVaultStatus]);
+
+  const migrateLegacyAssetsToV2 = useCallback(
+    async ({ onProgress } = {}) => {
+      const vmkKey = getUnlockedVmk();
+      if (!vmkKey || !currentUserId) {
+        throw new Error(
+          "Unlock your Digital Asset Vault before migrating assets to v2 DEK encryption."
+        );
+      }
+
+      const { envelope, releaseKek } = await ensureReleaseKekInitialized();
+      const policyOverview = await fetchEmergencyPolicyOverview().catch(
+        () => null
+      );
+      const policy = policyOverview?.policy || null;
+      const migrationRes = await fetchVaultMigrationStatus();
+      const targets = (migrationRes?.assets || []).filter(
+        (a) =>
+          (a.keyFormatVersion || 1) !== 2 ||
+          a.migrationState === "committed_unverified"
+      );
+
+      let completed = 0;
+      const results = [];
+
+      for (const item of targets) {
+        onProgress?.({
+          total: targets.length,
+          completed,
+          currentAssetId: item.id,
+          category: item.category,
+        });
+
+        const prep = await prepareAssetMigrationServer(item.id, {
+          expectedAssetVersion: item.assetVersion,
+        });
+
+        if (prep.alreadyMigrated) {
+          completed += 1;
+          results.push({ id: item.id, status: "already_migrated" });
+          continue;
+        }
+
+        if (prep.alreadyCommittedNeedsVerify && prep.asset) {
+          const verified = await decryptAssetRecord({
+            vmkKey,
+            asset: prep.asset,
+            userId: currentUserId,
+          });
+          if (!verified.decryptedOk) {
+            await rollbackAssetMigrationServer(item.id, {
+              migrationToken: prep.confirmToken,
+            }).catch(() => {});
+            throw new Error(
+              `Verification failed for committed asset ${item.id}; original v1 asset restored safely.`
+            );
+          }
+          await confirmAssetMigrationServer(item.id, {
+            migrationToken: prep.confirmToken,
+          });
+          completed += 1;
+          results.push({ id: item.id, status: "verified_resumed" });
+          continue;
+        }
+
+        const v1Asset = prep.asset;
+        const decryptedV1 = await decryptAssetRecord({
+          vmkKey,
+          asset: v1Asset,
+          userId: currentUserId,
+        });
+        if (!decryptedV1.decryptedOk) {
+          throw new Error(
+            `Unable to decrypt v1 asset ${item.id} with current VMK; original record untouched.`
+          );
+        }
+
+        const dekKey = await generateAssetDek();
+        const ownerDekVaultKeyVersion = envelope.keyVersion || 1;
+        const nextAssetVersion = prep.nextAssetVersion || v1Asset.assetVersion + 1;
+        const nextDekVersion = prep.nextDekVersion || 1;
+
+        // Re-encrypt attachments and stage cleanly before altering persisted v1 state
+        const fileRefs = Array.isArray(v1Asset.fileReferences)
+          ? v1Asset.fileReferences
+          : [];
+        for (const fRef of fileRefs) {
+          const encBuf = await downloadEncryptedAssetFile(v1Asset.id, fRef.id);
+          const { decryptedBlob, decryptedFileName, mimeType } =
+            await decryptDownloadedFile({
+              vmkKey,
+              asset: v1Asset,
+              encryptedArrayBuffer: encBuf,
+              fileMeta: fRef,
+              userId: currentUserId,
+              assetId: v1Asset.id,
+            });
+          const encFileV2 = await encryptFileForUpload({
+            vmkKey: dekKey,
+            file: decryptedBlob,
+            sanitizedName: decryptedFileName,
+            verifiedMimeType: mimeType || fRef.mimeType,
+            userId: currentUserId,
+            assetId: v1Asset.id,
+            fileId: fRef.id,
+            encryptionVersion: 2,
+          });
+
+          const formData = new FormData();
+          formData.append("migrationToken", prep.migrationToken);
+          formData.append("encryptedFileName", encFileV2.encryptedFileName);
+          formData.append("fileNameIV", encFileV2.fileNameIV);
+          formData.append("encryptionIV", encFileV2.encryptionIV);
+          formData.append("mimeType", encFileV2.mimeType);
+          formData.append(
+            "encryptedFile",
+            encFileV2.encryptedBlob,
+            "v2-blob.enc"
+          );
+          await stageFileMigrationUpload(v1Asset.id, fRef.id, formData);
+        }
+
+        const [encV2, dekOwnerWrap] = await Promise.all([
+          encryptAssetRecordV2({
+            vmkKey,
+            existingDekKey: dekKey,
+            title: decryptedV1.decryptedTitle,
+            category: v1Asset.category,
+            fields: decryptedV1.decryptedFields,
+            userId: currentUserId,
+            assetId: v1Asset.id,
+            assetVersion: nextAssetVersion,
+            dekVersion: nextDekVersion,
+            ownerDekVaultKeyVersion,
+          }),
+          wrapAssetDekForOwner({
+            dekKey,
+            vmkKey,
+            userId: currentUserId,
+            assetId: v1Asset.id,
+            dekVersion: nextDekVersion,
+            ownerDekVaultKeyVersion,
+          }),
+        ]);
+
+        // Determine if current policy permits an emergency grant for this asset
+        let emergencyGrant = null;
+        if (policy && releaseKek) {
+          const scope = policy.releaseScope || {};
+          const excludedSet = new Set(
+            (scope.excludedAssetIds || []).map((id) => String(id))
+          );
+          const allowedCats = new Set(scope.allowedCategories || []);
+          const allowedAssets = new Set(
+            (scope.allowedAssetIds || []).map((id) => String(id))
+          );
+          const mode = scope.mode || "selected_categories";
+          const permitted =
+            !excludedSet.has(String(v1Asset.id)) &&
+            ((mode === "selected_categories" &&
+              allowedCats.has(v1Asset.category)) ||
+              (mode === "selected_assets" &&
+                allowedAssets.has(String(v1Asset.id))) ||
+              (mode === "categories_plus_assets" &&
+                (allowedCats.has(v1Asset.category) ||
+                  allowedAssets.has(String(v1Asset.id)))));
+
+          if (permitted) {
+            emergencyGrant = await wrapAssetDekForEmergencyGrant({
+              dekKey,
+              releaseKek,
+              ownerUserId: currentUserId,
+              assetId: v1Asset.id,
+              releaseKekVersion: envelope.releaseKekVersion || 1,
+              policyVersion: policy.policyVersion || 1,
+              dekVersion: nextDekVersion,
+            });
+          }
+        }
+
+        const commitRes = await commitAssetMigrationServer(v1Asset.id, {
+          migrationToken: prep.migrationToken,
+          expectedAssetVersion: v1Asset.assetVersion,
+          ...encV2.payload,
+          ...dekOwnerWrap,
+          ...(emergencyGrant ? { emergencyGrant } : {}),
+        });
+
+        // Verify persisted v2 asset decrypts cleanly before deleting legacy v1 storage blobs
+        const verifyV2 = await decryptAssetRecord({
+          vmkKey,
+          asset: commitRes.asset,
+          userId: currentUserId,
+        });
+        if (
+          !verifyV2.decryptedOk ||
+          verifyV2.decryptedTitle !== decryptedV1.decryptedTitle
+        ) {
+          await rollbackAssetMigrationServer(v1Asset.id, {
+            migrationToken: commitRes.confirmToken,
+          }).catch(() => {});
+          throw new Error(
+            `Post-commit v2 decryption check failed for asset ${v1Asset.id}; original v1 asset restored cleanly.`
+          );
+        }
+
+        await confirmAssetMigrationServer(v1Asset.id, {
+          migrationToken: commitRes.confirmToken,
+        });
+
+        completed += 1;
+        results.push({ id: v1Asset.id, status: "migrated" });
+      }
+
+      onProgress?.({
+        total: targets.length,
+        completed,
+        currentAssetId: null,
+        category: null,
+      });
+
+      const finalStatus = await fetchVaultMigrationStatus();
+      await Promise.all([
+        refreshVaultStatus(),
+        loadDecryptedAssets({ page: pagination.page, limit: pagination.limit }),
+      ]);
+
+      return {
+        migratedNowCount: completed,
+        migrationStatus: finalStatus,
+        results,
+      };
+    },
+    [
+      currentUserId,
+      ensureReleaseKekInitialized,
+      loadDecryptedAssets,
+      pagination.limit,
+      pagination.page,
+      refreshVaultStatus,
+    ]
   );
 
   const removeFileFromAsset = useCallback(async ({ assetId, fileId }) => {
@@ -554,6 +918,8 @@ export function VaultProvider({ children }) {
     uploadFileToAsset,
     decryptAndOpenFile,
     removeFileFromAsset,
+    ensureReleaseKekInitialized,
+    migrateLegacyAssetsToV2,
   };
 
   return (

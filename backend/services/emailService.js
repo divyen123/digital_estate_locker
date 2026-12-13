@@ -5,6 +5,12 @@ import {
   buildContactEmergencyReviewEmail,
   buildContactReviewCancelledEmail,
   buildDeviceOtpEmail,
+  buildEmergencyAccessRequestedContactEmail,
+  buildEmergencyAccessRequestedOwnerEmail,
+  buildEmergencyRecoveryAuthorizedEmail,
+  buildEmergencyRequestTerminalEmail,
+  buildEmergencyVerificationUpdatedEmail,
+  buildEmergencyWaitingStartedEmail,
   buildGracePeriodReminderEmail,
   buildInvitationDecisionEmail,
   buildMissedCheckInEmail,
@@ -296,6 +302,120 @@ export async function sendContactReviewCancelledNoticeEmail({
     ownerName,
     cancelledAtIso: new Date(cancelledAt).toISOString().replace(".000Z", "Z"),
     reviewUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendEmergencyAccessRequestedOwnerEmail({
+  to,
+  ownerName,
+  requesterName,
+  claimedEmergencyType,
+  requestId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const requestUrl = `${frontendUrl}/emergency-access/requests/${encodeURIComponent(String(requestId))}`;
+  const content = buildEmergencyAccessRequestedOwnerEmail({
+    ownerName,
+    requesterName,
+    claimedEmergencyType,
+    requestUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendEmergencyAccessRequestedContactEmail({
+  to,
+  contactName,
+  ownerName,
+  requesterName,
+  claimedEmergencyType,
+  requestId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const requestUrl = `${frontendUrl}/emergency-access/requests/${encodeURIComponent(String(requestId))}`;
+  const content = buildEmergencyAccessRequestedContactEmail({
+    contactName,
+    ownerName,
+    requesterName,
+    claimedEmergencyType,
+    requestUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendEmergencyVerificationUpdatedEmail({
+  to,
+  recipientName,
+  ownerName,
+  outcome,
+  requestId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const requestUrl = `${frontendUrl}/emergency-access/requests/${encodeURIComponent(String(requestId))}`;
+  const content = buildEmergencyVerificationUpdatedEmail({
+    recipientName,
+    ownerName,
+    outcome,
+    requestUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendEmergencyWaitingStartedEmail({
+  to,
+  recipientName,
+  ownerName,
+  isOwner,
+  waitingEndsAt,
+  requestId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const requestUrl = `${frontendUrl}/emergency-access/requests/${encodeURIComponent(String(requestId))}`;
+  const content = buildEmergencyWaitingStartedEmail({
+    recipientName,
+    ownerName,
+    isOwner,
+    waitingEndsAtIso: new Date(waitingEndsAt).toISOString().replace(".000Z", "Z"),
+    requestUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendEmergencyRecoveryAuthorizedEmail({
+  to,
+  recipientName,
+  ownerName,
+  isOwner,
+  requestId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const requestUrl = `${frontendUrl}/emergency-access/requests/${encodeURIComponent(String(requestId))}`;
+  const content = buildEmergencyRecoveryAuthorizedEmail({
+    recipientName,
+    ownerName,
+    isOwner,
+    requestUrl,
+  });
+  await sendMail({ to, ...content });
+}
+
+export async function sendEmergencyRequestTerminalEmail({
+  to,
+  recipientName,
+  ownerName,
+  actionType,
+  actedAt,
+  requestId,
+}) {
+  const frontendUrl = getPrimaryFrontendUrl();
+  const requestUrl = `${frontendUrl}/emergency-access/requests/${encodeURIComponent(String(requestId))}`;
+  const content = buildEmergencyRequestTerminalEmail({
+    recipientName,
+    ownerName,
+    actionType,
+    actedAtIso: new Date(actedAt).toISOString().replace(".000Z", "Z"),
+    requestUrl,
   });
   await sendMail({ to, ...content });
 }

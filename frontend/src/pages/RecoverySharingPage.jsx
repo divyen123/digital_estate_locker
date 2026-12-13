@@ -13,8 +13,9 @@ import {
 import ConfirmDialog from "../components/ConfirmDialog";
 import RecentAuthCard from "../components/RecentAuthCard";
 import StatusAlert from "../components/StatusAlert";
+import { useVault } from "../hooks/useVault";
 import { extractApiError } from "../services/api";
-import { splitAndEncryptVmkShares } from "../services/shamirShareService";
+import { splitAndEncryptKeyShares } from "../services/shamirShareService";
 import {
   fetchRecoveryConfiguration,
   fetchTrustedContactAuditLogs,
@@ -63,6 +64,7 @@ const PRESET_CONFIGURATIONS = [
 ];
 
 export default function RecoverySharingPage() {
+  const { ensureReleaseKekInitialized } = useVault();
   const [configData, setConfigData] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -143,6 +145,8 @@ export default function RecoverySharingPage() {
     (p) => !p.hasActiveKey
   );
   const activeShareSet = configData?.activeShareSet || null;
+  const activeEmergencyShareSet = configData?.activeEmergencyShareSet || null;
+  const vaultMeta = configData?.vault || null;
   const recentShareSets = configData?.recentShareSets || [];
   const configuration = configData?.configuration || null;
 
@@ -247,20 +251,30 @@ export default function RecoverySharingPage() {
 
     const vmkKey = getUnlockedVmk();
     if (!vmkKey) {
-      setActionError("Unlock your vault before generating Shamir shares.");
+      setActionError("Unlock your vault before generating Emergency ReleaseKEK Shamir shares.");
+      return;
+    }
+
+    if (vaultMeta?.releaseKekRotationRequired) {
+      setActionError(
+        "Emergency asset exclusions changed since the last ReleaseKEK rotation. Rotate ReleaseKEK and rebuild grants in Emergency Access Settings before regenerating emergency shares."
+      );
       return;
     }
 
     setGeneratingShares(true);
     try {
-      const prepRes = await prepareRecoveryShareSet();
+      const { releaseKek } = await ensureReleaseKekInitialized();
+      const prepRes = await prepareRecoveryShareSet({
+        shareTargetType: "emergency_release_kek",
+      });
       const allocation = prepRes?.allocation;
       if (!allocation) {
-        throw new Error("Server failed to pre-allocate shareSetId.");
+        throw new Error("Server failed to pre-allocate emergency shareSetId.");
       }
 
-      const encryptedBundle = await splitAndEncryptVmkShares({
-        vmkKey,
+      const encryptedBundle = await splitAndEncryptKeyShares({
+        secretKey: releaseKek,
         allocation,
         threshold: Number(selectedThreshold),
         participants: activeParticipantsToShare,
@@ -291,15 +305,16 @@ export default function RecoverySharingPage() {
     }
   }
 
-  async function handleConfirmedRevokeShareSet() {
-    if (!activeShareSet) return;
+  async function handleConfirmedRevokeShareSet(targetSet = null) {
+    const setToRevoke = targetSet || activeEmergencyShareSet || activeShareSet;
+    if (!setToRevoke) return;
     setConfirmRevokeOpen(false);
     setActionError("");
     setActionNotice("");
     setRevokingShares(true);
 
     try {
-      const res = await revokeRecoveryShareSet(activeShareSet.id);
+      const res = await revokeRecoveryShareSet(setToRevoke.id);
       setActionNotice(res?.message || "Active share set revoked.");
       setGenerationConfirmation(null);
       await reloadAll();
@@ -378,15 +393,16 @@ export default function RecoverySharingPage() {
 
             <article className="estate-card rounded-2xl p-5">
               <p className="text-xs font-medium text-[var(--text-muted)]">
-                Current Share Set Status
+                Emergency ReleaseKEK Share Set
               </p>
               <p className="mt-2 text-lg font-bold">
-                {activeShareSet ? (
+                {activeEmergencyShareSet ? (
                   <span className="text-emerald-300">
-                    Active ({activeShareSet.threshold}-of-
-                    {activeShareSet.totalShares})
+                    Active ReleaseKEK v{activeEmergencyShareSet.releaseKekVersion} (
+                    {activeEmergencyShareSet.threshold}-of-
+                    {activeEmergencyShareSet.totalShares})
                   </span>
-                ) : configuration?.needsRegeneration ? (
+                ) : configuration?.emergencyNeedsRegeneration ? (
                   <span className="text-amber-300">Needs Regeneration</span>
                 ) : (
                   <span className="text-slate-300">Not Yet Generated</span>
@@ -396,23 +412,55 @@ export default function RecoverySharingPage() {
 
             <article className="estate-card rounded-2xl p-5">
               <p className="text-xs font-medium text-[var(--text-muted)]">
-                Last Generation Date
+                ReleaseKEK Rotation Posture
               </p>
               <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
-                {activeShareSet
-                  ? formatDateTime(activeShareSet.createdAt)
+                {vaultMeta?.releaseKekRotationRequired ? (
+                  <span className="text-amber-300">
+                    Rotation Required (Scope Changed)
+                  </span>
+                ) : vaultMeta?.hasReleaseKek ? (
+                  <span className="text-emerald-300">
+                    ReleaseKEK v{vaultMeta.releaseKekVersion} Ready
+                  </span>
+                ) : (
+                  <span className="text-slate-300">
+                    Initializes on first share generation
+                  </span>
+                )}
+              </p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                {activeEmergencyShareSet
+                  ? `Generated ${formatDateTime(activeEmergencyShareSet.createdAt)}`
                   : recentShareSets[0]
-                    ? `${formatDateTime(recentShareSets[0].createdAt)} (${recentShareSets[0].status})`
+                    ? `Latest: ${formatDateTime(recentShareSets[0].createdAt)} (${recentShareSets[0].status})`
                     : "Never generated"}
               </p>
             </article>
           </div>
 
-          {configuration?.needsRegeneration && !activeShareSet ? (
+          {vaultMeta?.releaseKekRotationRequired ? (
             <StatusAlert
               variant="warning"
-              title="Regeneration Required"
-              message="Your participant list, contact role, key version, or threshold changed since shares were last generated. Generate a fresh encrypted share set below before recovery relies on this configuration."
+              title="Emergency ReleaseKEK Rotation Required"
+              message="Permitted emergency assets were narrowed or excluded. Visit Emergency Access Settings (/emergency-access/settings) to rotate your Emergency ReleaseKEK and re-sync grants before generating a new emergency share set."
+            />
+          ) : null}
+
+          {activeShareSet ? (
+            <StatusAlert
+              variant="info"
+              title="Legacy Global-VMK Share Set Detected"
+              message={`You still have an older Phase 5 global-VMK share set (v${activeShareSet.vaultKeyVersion}). Phase 7 emergency inheritance strictly blocks global-VMK share sets to protect excluded assets. Generate an Emergency ReleaseKEK share set below and optionally revoke the legacy VMK set.`}
+            />
+          ) : null}
+
+          {(configuration?.emergencyNeedsRegeneration || !activeEmergencyShareSet) &&
+          !vaultMeta?.releaseKekRotationRequired ? (
+            <StatusAlert
+              variant="warning"
+              title="Emergency Share Set Required"
+              message="Your participant list, contact role, ReleaseKEK version, or threshold requires generating an active Emergency ReleaseKEK share set below so Phase 7 emergency access can reconstruct only permitted asset DEKs."
             />
           ) : null}
 
@@ -575,7 +623,7 @@ export default function RecoverySharingPage() {
                 )}
               </fieldset>
 
-              {activeShareSet ? (
+              {activeEmergencyShareSet ? (
                 <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-100">
                   <AlertTriangle
                     className="size-4 shrink-0 text-amber-300 mt-0.5"
@@ -583,8 +631,8 @@ export default function RecoverySharingPage() {
                   />
                   <span>
                     Changing the participant list or threshold automatically invalidates your
-                    current active share set and requires regenerating all encrypted shares from
-                    your unlocked Vault Master Key.
+                    active emergency ReleaseKEK share set and requires regenerating all encrypted
+                    shares from your unlocked vault.
                   </span>
                 </div>
               ) : null}
@@ -611,16 +659,18 @@ export default function RecoverySharingPage() {
                   Step 2 · Client-Side Shamir Splitting &amp; ECIES Encryption
                 </p>
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-                  Generate Encrypted Key Share Set
+                  Generate Emergency ReleaseKEK Key Share Set
                 </h2>
                 <p className="max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Splits your active RAM Vault Master Key client-side via GF(256) Shamir&apos;s Secret
-                  Sharing into{" "}
+                  Splits your owner-isolated <strong>Emergency ReleaseKEK</strong> (never your
+                  global owner Vault Master Key) client-side via GF(256) Shamir&apos;s Secret Sharing
+                  into{" "}
                   <strong>
                     {selectedThreshold}-of-{selectedParticipantIds.length || selectedTotal}
                   </strong>{" "}
                   shares, encrypts each share solely to its assigned participant&apos;s ECDH P-256
-                  public key, and binds share AAD to vault ID, key version, share set, and participant.
+                  public key, and binds share AAD to vault ID, key version, ReleaseKEK version,
+                  share set, and participant.
                 </p>
               </div>
 
@@ -629,6 +679,7 @@ export default function RecoverySharingPage() {
                   type="button"
                   disabled={
                     generatingShares ||
+                    vaultMeta?.releaseKekRotationRequired ||
                     selectedParticipantIds.length < 2 ||
                     selectedThreshold > selectedParticipantIds.length
                   }
@@ -639,13 +690,13 @@ export default function RecoverySharingPage() {
                   <span>
                     {generatingShares
                       ? "Splitting & Encrypting..."
-                      : activeShareSet
-                        ? "Regenerate Encrypted Share Set"
-                        : "Generate Encrypted Key Shares"}
+                      : activeEmergencyShareSet
+                        ? "Regenerate Emergency Share Set"
+                        : "Generate Emergency Share Set"}
                   </span>
                 </button>
 
-                {activeShareSet ? (
+                {activeEmergencyShareSet ? (
                   <button
                     type="button"
                     disabled={revokingShares}
@@ -653,7 +704,19 @@ export default function RecoverySharingPage() {
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/45 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-60"
                   >
                     <ShieldOff className="size-4" aria-hidden="true" />
-                    <span>{revokingShares ? "Revoking..." : "Revoke Active Set"}</span>
+                    <span>{revokingShares ? "Revoking..." : "Revoke Emergency Set"}</span>
+                  </button>
+                ) : null}
+
+                {activeShareSet ? (
+                  <button
+                    type="button"
+                    disabled={revokingShares}
+                    onClick={() => handleConfirmedRevokeShareSet(activeShareSet)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-500/45 bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-200 hover:bg-amber-500/20 disabled:opacity-60"
+                  >
+                    <ShieldOff className="size-4" aria-hidden="true" />
+                    <span>Revoke Legacy VMK Set</span>
                   </button>
                 ) : null}
               </div>
@@ -751,7 +814,14 @@ export default function RecoverySharingPage() {
                           {setDoc.threshold}-of-{setDoc.totalShares}
                         </td>
                         <td data-label="Vault Key" className="text-[var(--text-secondary)]">
-                          Envelope v{setDoc.vaultKeyVersion}
+                          <div>
+                            {setDoc.shareTargetType === "emergency_release_kek"
+                              ? `ReleaseKEK v${setDoc.releaseKekVersion}`
+                              : "Legacy Global VMK (Phase 5)"}
+                          </div>
+                          <div className="text-xs text-[var(--text-muted)]">
+                            Envelope v{setDoc.vaultKeyVersion}
+                          </div>
                         </td>
                         <td data-label="Participants" className="text-xs text-[var(--text-secondary)]">
                           {(setDoc.participantRefs || []).map((ref) => {
@@ -867,17 +937,19 @@ export default function RecoverySharingPage() {
         open={confirmGenerateOpen}
         busy={generatingShares}
         title={
-          activeShareSet
-            ? "Regenerate Shamir Key Share Set?"
-            : "Generate & Distribute Encrypted Shares?"
+          activeEmergencyShareSet
+            ? "Regenerate Emergency ReleaseKEK Share Set?"
+            : "Generate Emergency ReleaseKEK Shares?"
         }
         description={
-          activeShareSet
-            ? `This splits your unlocked Vault Master Key into ${selectedThreshold}-of-${selectedParticipantIds.length} fresh Shamir shares encrypted for your selected participants and marks the prior active share set superseded.`
-            : `This splits your active Vault Master Key in browser memory into ${selectedThreshold}-of-${selectedParticipantIds.length} shares and encrypts each share solely for its intended Recovery Participant.`
+          activeEmergencyShareSet
+            ? `This splits your owner-isolated Emergency ReleaseKEK into ${selectedThreshold}-of-${selectedParticipantIds.length} fresh Shamir shares encrypted for your selected participants and marks the prior emergency share set superseded.`
+            : `This splits your Emergency ReleaseKEK in browser memory into ${selectedThreshold}-of-${selectedParticipantIds.length} shares and encrypts each share solely for its intended Recovery Participant. Your global owner VMK is never shared.`
         }
         confirmLabel={
-          activeShareSet ? "Regenerate Share Set" : "Generate Share Set"
+          activeEmergencyShareSet
+            ? "Regenerate Emergency Set"
+            : "Generate Emergency Set"
         }
         onConfirm={handleConfirmedGenerateShares}
         onCancel={() => setConfirmGenerateOpen(false)}
@@ -886,10 +958,10 @@ export default function RecoverySharingPage() {
       <ConfirmDialog
         open={confirmRevokeOpen}
         busy={revokingShares}
-        title="Revoke Active Key Share Set?"
-        description="Revoking marks every share in the current active set invalid for recovery operations until you regenerate a complete fresh share set. Existing ciphertext copies already held by recipients cannot be erased remotely."
-        confirmLabel="Revoke Share Set"
-        onConfirm={handleConfirmedRevokeShareSet}
+        title="Revoke Active Emergency Share Set?"
+        description="Revoking marks every share in the current emergency ReleaseKEK set invalid for emergency recovery until you generate a complete fresh share set. Existing ciphertext copies already held by recipients cannot be erased remotely."
+        confirmLabel="Revoke Emergency Set"
+        onConfirm={() => handleConfirmedRevokeShareSet(activeEmergencyShareSet)}
         onCancel={() => setConfirmRevokeOpen(false)}
       />
     </div>

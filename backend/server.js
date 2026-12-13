@@ -6,6 +6,8 @@ import { createApp } from "./app.js";
 import { connectDatabase, disconnectDatabase } from "./config/db.js";
 import { getSecurityConfig } from "./config/security.js";
 import { startDeadMansSwitchScheduler } from "./jobs/deadMansSwitchScheduler.js";
+import EmergencyAssetKeyGrant from "./models/EmergencyAssetKeyGrant.js";
+import KeyShareSet from "./models/KeyShareSet.js";
 import { ensureSessionIndexes } from "./services/sessionService.js";
 
 const PORT = Number(process.env.PORT) || 5000;
@@ -62,7 +64,11 @@ async function startServer() {
   const dbStatus = await connectDatabase();
 
   if (dbStatus.connected) {
-    await ensureSessionIndexes();
+    await Promise.all([
+      ensureSessionIndexes(),
+      KeyShareSet.syncIndexes().catch(() => {}),
+      EmergencyAssetKeyGrant.syncIndexes().catch(() => {}),
+    ]);
     sessionStore = MongoStore.create({
       client: mongoose.connection.getClient(),
       collectionName: "sessions",

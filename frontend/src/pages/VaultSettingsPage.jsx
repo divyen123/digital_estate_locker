@@ -374,9 +374,10 @@ export default function VaultSettingsPage() {
           delivery.
         </p>
         <p>
-          Future phases will introduce Shamir&apos;s Secret Sharing over this
-          same extractable Vault Master Key so designated custodians can recover
-          vault access without weak server resets.
+          Every vault asset now uses its own 256-bit Data Encryption Key (DEK)
+          wrapped under your private owner Vault Master Key (VMK). Authorized emergency
+          inheritance shares only a separate Emergency ReleaseKEK wrapped over
+          explicitly permitted DEKs—never your global owner VMK.
         </p>
       </section>
 

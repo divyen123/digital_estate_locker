@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import StatusAlert from "../components/StatusAlert";
 import { useVault } from "../hooks/useVault";
+import { extractApiError } from "../services/api";
 import { formatDateTime } from "../utils/dateFormat";
 import {
   DIGITAL_ASSET_CATEGORIES,
@@ -26,6 +27,7 @@ import {
  */
 export default function VaultDashboardPage() {
   const {
+    vaultStatus,
     decryptedAssets,
     assetsLoading,
     categoryCounts,
@@ -34,11 +36,15 @@ export default function VaultDashboardPage() {
     vaultError,
     loadDecryptedAssets,
     lockVault,
+    migrateLegacyAssetsToV2,
   } = useVault();
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [migratingV2, setMigratingV2] = useState(false);
+  const [migrationBannerMsg, setMigrationBannerMsg] = useState("");
+  const [migrationBannerErr, setMigrationBannerErr] = useState("");
 
   const searchInputId = useId();
   const categorySelectId = useId();
@@ -82,6 +88,27 @@ export default function VaultDashboardPage() {
     () => decryptedAssets.slice(0, 4),
     [decryptedAssets]
   );
+
+  const v1RemainingCount = vaultStatus?.vaultSummary?.v1RemainingCount || 0;
+
+  async function handleQuickMigrateToV2() {
+    setMigrationBannerErr("");
+    setMigrationBannerMsg("");
+    setMigratingV2(true);
+    try {
+      const res = await migrateLegacyAssetsToV2();
+      setMigrationBannerMsg(
+        `Migrated ${res.migratedNowCount} legacy asset(s) to isolated v2 per-asset DEKs.`
+      );
+    } catch (err) {
+      const parsed = err?.response
+        ? extractApiError(err, "Migration paused safely; existing v1 records preserved.")
+        : { message: err?.message || "Migration paused cleanly." };
+      setMigrationBannerErr(parsed.message);
+    } finally {
+      setMigratingV2(false);
+    }
+  }
 
   const activeCategoryEntries = useMemo(
     () =>
@@ -148,6 +175,47 @@ export default function VaultDashboardPage() {
 
       {vaultError ? (
         <StatusAlert variant="error" title="Vault Notice" message={vaultError} />
+      ) : null}
+      {migrationBannerErr ? (
+        <StatusAlert variant="error" title="Migration Notice" message={migrationBannerErr} />
+      ) : null}
+      {migrationBannerMsg ? (
+        <StatusAlert variant="success" title="Per-Asset DEK Upgrade" message={migrationBannerMsg} />
+      ) : null}
+
+      {v1RemainingCount > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100">
+          <div className="space-y-1 max-w-2xl">
+            <p className="font-semibold text-amber-200">
+              {v1RemainingCount} Legacy v1 Asset(s) Pending v2 Per-Asset DEK Upgrade
+            </p>
+            <p>
+              Owner reads and edits stay fully functional for both v1 and v2 assets, while
+              selective Emergency ReleaseKEK exclusion isolation requires migrating remaining v1
+              records to per-asset DEKs.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={migratingV2}
+              onClick={handleQuickMigrateToV2}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`size-3.5 ${migratingV2 ? "motion-safe:animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>{migratingV2 ? "Migrating..." : "Upgrade Legacy v1 Assets"}</span>
+            </button>
+            <Link
+              to="/emergency-access/settings"
+              className="inline-flex min-h-9 items-center rounded-xl border border-amber-400/50 px-3 py-2 text-xs font-semibold text-amber-200 no-underline hover:bg-amber-500/20"
+            >
+              Emergency Policy &amp; Grants
+            </Link>
+          </div>
+        </div>
       ) : null}
 
       {/* Summary Cards */}
@@ -363,9 +431,22 @@ export default function VaultDashboardPage() {
                 >
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                        {asset.category}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+                          {asset.category}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                            (asset.keyFormatVersion || 1) === 2
+                              ? "border-sky-500/35 bg-sky-500/10 text-sky-300"
+                              : "border-amber-500/35 bg-amber-500/10 text-amber-300"
+                          }`}
+                        >
+                          {(asset.keyFormatVersion || 1) === 2
+                            ? "v2 DEK"
+                            : "v1 Legacy"}
+                        </span>
+                      </div>
                       <span className="text-xs text-[var(--text-muted)]">
                         v{asset.assetVersion} · {formatDateTime(asset.updatedAt)}
                       </span>

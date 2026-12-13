@@ -28,6 +28,25 @@ export const AUDIT_EVENT_TYPES = [
   "EMERGENCY_CONTACT_ACKNOWLEDGED",
   "EMERGENCY_REVIEW_CANCELLED",
   "EMERGENCY_REVIEW_CLOSED",
+  "EMERGENCY_POLICY_UPDATED",
+  "EMERGENCY_REQUEST_CREATED",
+  "EMERGENCY_REQUEST_VERIFIED",
+  "EMERGENCY_REQUEST_VERIFICATION_REJECTED",
+  "EMERGENCY_REQUEST_APPROVED",
+  "EMERGENCY_REQUEST_REJECTED",
+  "EMERGENCY_REQUEST_DISPUTED",
+  "EMERGENCY_REQUEST_CANCELLED",
+  "EMERGENCY_WAITING_PERIOD_STARTED",
+  "EMERGENCY_WAITING_PERIOD_COMPLETED",
+  "EMERGENCY_RECOVERY_AUTHORIZED",
+  "EMERGENCY_SHARE_CONTRIBUTED",
+  "EMERGENCY_VAULT_ACCESSED",
+  "VAULT_ASSET_MIGRATED_V2",
+  "RELEASE_KEK_INITIALIZED",
+  "RELEASE_KEK_ROTATED",
+  "EMERGENCY_GRANTS_SYNCED",
+  "EMERGENCY_GRANT_REVOKED",
+  "EMERGENCY_REQUEST_REEVALUATED",
 ];
 
 const trustedContactAuditLogSchema = new mongoose.Schema(
@@ -78,6 +97,11 @@ const trustedContactAuditLogSchema = new mongoose.Schema(
       ref: "EmergencyReview",
       default: null,
     },
+    targetEmergencyRequestId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EmergencyAccessRequest",
+      default: null,
+    },
     outcome: {
       type: String,
       enum: ["success", "rejected"],
@@ -116,6 +140,9 @@ trustedContactAuditLogSchema.methods.toSafeObject = function toSafeObject() {
       ? String(this.targetMissedCheckInId)
       : null,
     targetReviewId: this.targetReviewId ? String(this.targetReviewId) : null,
+    targetEmergencyRequestId: this.targetEmergencyRequestId
+      ? String(this.targetEmergencyRequestId)
+      : null,
     outcome: this.outcome,
     details: this.details,
     createdAt: this.createdAt,

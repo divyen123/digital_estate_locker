@@ -195,6 +195,7 @@ export default function AssetDetailPage() {
       const { blobUrl, decryptedFileName, mimeType, decryptedBlob } =
         await decryptAndOpenFile({
           assetId,
+          asset,
           fileMeta,
         });
 
@@ -282,6 +283,17 @@ export default function AssetDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
               {asset?.category || "Digital Asset"}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                (asset?.keyFormatVersion || 1) === 2
+                  ? "border-sky-500/35 bg-sky-500/10 text-sky-300"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-300"
+              }`}
+            >
+              {(asset?.keyFormatVersion || 1) === 2
+                ? "v2 Per-Asset DEK"
+                : "v1 Legacy Format"}
             </span>
             <span className="text-xs text-[var(--text-muted)]">
               Version {asset?.assetVersion || 1} · Updated{" "}

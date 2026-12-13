@@ -9,6 +9,9 @@ import AssetFormPage from "../pages/AssetFormPage";
 import ContactDetailPage from "../pages/ContactDetailPage";
 import DashboardPage from "../pages/DashboardPage";
 import DeadMansSwitchPage from "../pages/DeadMansSwitchPage";
+import EmergencyAccessDetailPage from "../pages/EmergencyAccessDetailPage";
+import EmergencyAccessHubPage from "../pages/EmergencyAccessHubPage";
+import EmergencyAccessSettingsPage from "../pages/EmergencyAccessSettingsPage";
 import EmergencyReviewDetailPage from "../pages/EmergencyReviewDetailPage";
 import EmergencyReviewsPage from "../pages/EmergencyReviewsPage";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
@@ -276,6 +279,38 @@ export default function AppRoutes() {
             <ProtectedRoute>
               <AppLockGate>
                 <EmergencyReviewDetailPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/emergency-access"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <EmergencyAccessHubPage />
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/emergency-access/settings"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <VaultAccessGate>
+                  <EmergencyAccessSettingsPage />
+                </VaultAccessGate>
+              </AppLockGate>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/emergency-access/requests/:requestId"
+          element={
+            <ProtectedRoute>
+              <AppLockGate>
+                <EmergencyAccessDetailPage />
               </AppLockGate>
             </ProtectedRoute>
           }

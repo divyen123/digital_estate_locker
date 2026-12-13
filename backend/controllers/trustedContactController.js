@@ -1,4 +1,5 @@
 import ContactInvitation from "../models/ContactInvitation.js";
+import EmergencyAccessPolicy from "../models/EmergencyAccessPolicy.js";
 import EncryptedKeyShare from "../models/EncryptedKeyShare.js";
 import KeyShareSet from "../models/KeyShareSet.js";
 import RecipientPublicKey from "../models/RecipientPublicKey.js";
@@ -10,6 +11,7 @@ import {
   sendInvitationDecisionNotification,
   sendTrustedContactInvitationEmail,
 } from "../services/emailService.js";
+import { reevaluateActiveRequestsForOwner } from "../services/emergencyAccessService.js";
 import { invalidateActiveShareSet } from "../services/phase5LifecycleService.js";
 import { AppError } from "../utils/AppError.js";
 import { generateSecureToken, hashToken } from "../utils/crypto.js";
@@ -768,6 +770,13 @@ export function createTrustedContactController({ securityConfig }) {
         shareSetInvalidated = Boolean(invalidated);
       }
 
+      if (roleChanged) {
+        await reevaluateActiveRequestsForOwner(req.user._id, {
+          actorUserId: req.user._id,
+          reason: `Trusted contact ${contact.displayName} role updated.`,
+        });
+      }
+
       await recordPhase5AuditEvent({
         ownerUserId: req.user._id,
         actorUserId: req.user._id,
@@ -835,6 +844,21 @@ export function createTrustedContactController({ securityConfig }) {
         pullContactId: contact._id,
         onlyIfParticipantContactId: contact._id,
         reason: `Trusted contact ${contact.displayName} was removed; active share set invalidated.`,
+      });
+
+      await EmergencyAccessPolicy.updateOne(
+        { ownerUserId: req.user._id },
+        {
+          $pull: {
+            eligibleContactIds: contact._id,
+            designatedVerifierContactIds: contact._id,
+          },
+        }
+      );
+
+      await reevaluateActiveRequestsForOwner(req.user._id, {
+        actorUserId: req.user._id,
+        reason: `Trusted contact ${contact.displayName} was removed.`,
       });
 
       await recordPhase5AuditEvent({

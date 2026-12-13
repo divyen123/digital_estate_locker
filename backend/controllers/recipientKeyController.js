@@ -5,6 +5,7 @@ import RecipientKeyChallenge from "../models/RecipientKeyChallenge.js";
 import RecipientPublicKey from "../models/RecipientPublicKey.js";
 import TrustedContact from "../models/TrustedContact.js";
 import { recordPhase5AuditEvent } from "../services/auditLogService.js";
+import { reevaluateActiveRequestsForOwner } from "../services/emergencyAccessService.js";
 import { invalidateActiveShareSet } from "../services/phase5LifecycleService.js";
 import { AppError } from "../utils/AppError.js";
 import { hashToken, timingSafeEqualHex } from "../utils/crypto.js";
@@ -243,9 +244,16 @@ export function createRecipientKeyController() {
             ownerUserId: shareSet.ownerUserId,
             actorUserId: req.user._id,
             actorRole: "recipient_user",
+            shareTargetType: shareSet.shareTargetType || "vault_master_key",
             statusToSet: "superseded",
             reason: `Recovery participant ${req.user.email} rotated recipient public key to v${nextVersion}; regenerate shares.`,
           });
+          if (shareSet.shareTargetType === "emergency_release_kek") {
+            await reevaluateActiveRequestsForOwner(shareSet.ownerUserId, {
+              actorUserId: req.user._id,
+              reason: `Participant ${req.user.email} rotated public key.`,
+            });
+          }
           await recordPhase5AuditEvent({
             ownerUserId: shareSet.ownerUserId,
             actorUserId: req.user._id,

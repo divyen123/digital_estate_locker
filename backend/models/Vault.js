@@ -49,6 +49,33 @@ const vaultSchema = new mongoose.Schema(
       required: true,
       min: 1,
     },
+    encryptionSchemaVersion: {
+      type: Number,
+      enum: [1, 2],
+      default: 1,
+      required: true,
+    },
+    wrappedEmergencyReleaseKek: {
+      type: String,
+      default: null,
+    },
+    releaseKekIv: {
+      type: String,
+      default: null,
+    },
+    releaseKekVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    releaseKekVaultKeyVersion: {
+      type: Number,
+      default: null,
+    },
+    releaseKekRotationRequired: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -57,6 +84,7 @@ const vaultSchema = new mongoose.Schema(
 
 vaultSchema.methods.toSafeEnvelope = function toSafeEnvelope() {
   return {
+    id: String(this._id),
     userId: String(this.userId),
     wrappedMasterKey: this.wrappedMasterKey,
     wrappingSalt: this.wrappingSalt,
@@ -71,6 +99,12 @@ vaultSchema.methods.toSafeEnvelope = function toSafeEnvelope() {
     encryptionAlgorithm: this.encryptionAlgorithm,
     encryptionVersion: this.encryptionVersion,
     keyVersion: this.keyVersion,
+    encryptionSchemaVersion: this.encryptionSchemaVersion || 1,
+    wrappedEmergencyReleaseKek: this.wrappedEmergencyReleaseKek || null,
+    releaseKekIv: this.releaseKekIv || null,
+    releaseKekVersion: this.releaseKekVersion || 0,
+    releaseKekVaultKeyVersion: this.releaseKekVaultKeyVersion || null,
+    releaseKekRotationRequired: Boolean(this.releaseKekRotationRequired),
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,
   };

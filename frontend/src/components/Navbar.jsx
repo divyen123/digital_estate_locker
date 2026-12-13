@@ -25,6 +25,8 @@ const AUTH_SECURITY_NAV_ITEMS = [
   { to: "/security/app-lock", label: "App Lock" },
   { to: "/security/sessions", label: "Active Sessions" },
   { to: "/security/devices", label: "Trusted Devices" },
+  { to: "/emergency-access", label: "Emergency Access", end: true },
+  { to: "/emergency-access/settings", label: "Emergency Policy" },
 ];
 
 function getNavLinkClass(isActive, isCta = false) {
@@ -66,7 +68,10 @@ export default function Navbar() {
 
   const navItems = isAuthenticated ? AUTH_PRIMARY_NAV_ITEMS : GUEST_NAV_ITEMS;
   const isSecurityRoute =
-    location.pathname === "/security" || location.pathname.startsWith("/security/");
+    location.pathname === "/security" ||
+    location.pathname.startsWith("/security/") ||
+    location.pathname === "/emergency-access" ||
+    location.pathname.startsWith("/emergency-access/");
 
   useEffect(() => {
     if (!mobileMenuOpen && !securityMenuOpen) {

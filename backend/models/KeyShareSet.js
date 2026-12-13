@@ -48,6 +48,18 @@ const keyShareSetSchema = new mongoose.Schema(
       required: true,
       min: 1,
     },
+    shareTargetType: {
+      type: String,
+      enum: ["vault_master_key", "emergency_release_kek"],
+      default: "vault_master_key",
+      required: true,
+      index: true,
+    },
+    releaseKekVersion: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
     threshold: {
       type: Number,
       required: true,
@@ -85,9 +97,9 @@ const keyShareSetSchema = new mongoose.Schema(
 );
 
 keyShareSetSchema.index(
-  { ownerUserId: 1 },
+  { ownerUserId: 1, shareTargetType: 1 },
   {
-    name: "uniq_active_share_set_per_owner",
+    name: "uniq_active_share_set_per_owner_target",
     unique: true,
     partialFilterExpression: { status: "active" },
   }
@@ -100,6 +112,8 @@ keyShareSetSchema.methods.toSafeObject = function toSafeObject() {
     ownerUserId: String(this.ownerUserId),
     vaultId: String(this.vaultId),
     vaultKeyVersion: this.vaultKeyVersion,
+    shareTargetType: this.shareTargetType || "vault_master_key",
+    releaseKekVersion: this.releaseKekVersion || null,
     threshold: this.threshold,
     totalShares: this.totalShares,
     participantRefs: Array.isArray(this.participantRefs)

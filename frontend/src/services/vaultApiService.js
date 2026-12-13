@@ -25,6 +25,63 @@ export async function lockVaultServer() {
   return response.data;
 }
 
+export async function upsertReleaseKekEnvelope(payload) {
+  const response = await apiClient.put("/api/vault/release-kek", payload);
+  return response.data;
+}
+
+export async function fetchVaultMigrationStatus(signal) {
+  const response = await apiClient.get("/api/vault/migration/status", {
+    signal,
+  });
+  return response.data;
+}
+
+export async function prepareAssetMigrationServer(assetId, payload = {}) {
+  const response = await apiClient.post(
+    `/api/vault/migration/assets/${assetId}/prepare`,
+    payload
+  );
+  return response.data;
+}
+
+export async function stageFileMigrationUpload(assetId, fileId, formData) {
+  const response = await apiClient.post(
+    `/api/vault/migration/assets/${assetId}/stage-file/${fileId}`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+  return response.data;
+}
+
+export async function commitAssetMigrationServer(assetId, payload) {
+  const response = await apiClient.post(
+    `/api/vault/migration/assets/${assetId}/commit`,
+    payload
+  );
+  return response.data;
+}
+
+export async function confirmAssetMigrationServer(assetId, payload) {
+  const response = await apiClient.post(
+    `/api/vault/migration/assets/${assetId}/confirm`,
+    payload
+  );
+  return response.data;
+}
+
+export async function rollbackAssetMigrationServer(assetId, payload) {
+  const response = await apiClient.post(
+    `/api/vault/migration/assets/${assetId}/rollback`,
+    payload
+  );
+  return response.data;
+}
+
 export async function prepareAssetAllocation() {
   const response = await apiClient.post("/api/assets/prepare");
   return response.data;

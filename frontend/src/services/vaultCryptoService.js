@@ -1,4 +1,10 @@
-import { base64ToBytes, bytesToBase64 } from "./vaultKeyService";
+import {
+  base64ToBytes,
+  bytesToBase64,
+  generateAssetDek,
+  unwrapAssetDekForOwner,
+  wrapAssetDekForOwner,
+} from "./vaultKeyService";
 
 export const VAULT_MAX_PLAINTEXT_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB
 
@@ -162,18 +168,117 @@ export async function encryptAssetRecord({
 }
 
 /**
- * Decrypts an encrypted DigitalAsset record in browser memory. Fails gracefully per
- * record if authentication tag or AAD binding mismatches.
+ * Encrypts a v2 DigitalAsset record using a fresh per-asset random 256-bit DEK,
+ * wrapping that DEK under the owner's VMK (never storing plaintext DEKs).
  */
-export async function decryptAssetRecord({ vmkKey, asset, userId }) {
+export async function encryptAssetRecordV2({
+  vmkKey,
+  existingDekKey = null,
+  title,
+  category,
+  fields,
+  userId,
+  assetId,
+  assetVersion = 1,
+  dekVersion = 1,
+  ownerDekVaultKeyVersion = 1,
+}) {
+  const dekKey = existingDekKey || (await generateAssetDek());
+  const cleanTitle = String(title || "").trim();
+  const payloadJson = JSON.stringify({
+    category,
+    fields: fields || {},
+    updatedClientAt: new Date().toISOString(),
+  });
+
+  const [titleCipher, payloadCipher, dekEnvelope] = await Promise.all([
+    encryptTextWithVmk({
+      vmkKey: dekKey,
+      plaintext: cleanTitle,
+      aad: buildAssetTitleAad({
+        userId,
+        assetId,
+        assetVersion,
+        encryptionVersion: 2,
+      }),
+    }),
+    encryptTextWithVmk({
+      vmkKey: dekKey,
+      plaintext: payloadJson,
+      aad: buildAssetPayloadAad({
+        userId,
+        assetId,
+        assetVersion,
+        encryptionVersion: 2,
+      }),
+    }),
+    existingDekKey
+      ? Promise.resolve(null)
+      : wrapAssetDekForOwner({
+          dekKey,
+          vmkKey,
+          userId,
+          assetId,
+          dekVersion,
+          ownerDekVaultKeyVersion,
+        }),
+  ]);
+
+  return {
+    dekKey,
+    payload: {
+      category,
+      encryptedTitle: titleCipher.ciphertextB64,
+      titleIV: titleCipher.ivB64,
+      encryptedPayload: payloadCipher.ciphertextB64,
+      encryptionIV: payloadCipher.ivB64,
+      keyFormatVersion: 2,
+      encryptionVersion: 2,
+      ...(dekEnvelope || {}),
+    },
+  };
+}
+
+/**
+ * Dual-version decryption supporting both legacy v1 (direct VMK) and v2
+ * (per-asset DEK via ownerWrappedDek or emergency ReleaseKEK grant DEK).
+ */
+export async function decryptAssetRecord({
+  vmkKey = null,
+  dekKey = null,
+  asset,
+  userId,
+}) {
   const ownerId = asset.userId || userId;
+  const keyFormatVersion = asset.keyFormatVersion || 1;
   const assetVersion = asset.assetVersion || 1;
-  const encryptionVersion = asset.encryptionVersion || 1;
+  const encryptionVersion =
+    asset.encryptionVersion || (keyFormatVersion === 2 ? 2 : 1);
 
   try {
+    let decryptionKey = dekKey;
+    if (!decryptionKey) {
+      if (!vmkKey) {
+        throw new Error("Missing decryption key for asset.");
+      }
+      if (keyFormatVersion === 2) {
+        if (!asset.ownerWrappedDek || !asset.ownerDekIv) {
+          throw new Error("Missing owner DEK envelope for v2 asset.");
+        }
+        decryptionKey = await unwrapAssetDekForOwner({
+          asset,
+          vmkKey,
+          userId: ownerId,
+          extractable: false,
+        });
+      } else {
+        decryptionKey = vmkKey;
+      }
+    }
+
     const [decryptedTitle, decryptedPayloadRaw] = await Promise.all([
       decryptTextWithVmk({
-        vmkKey,
+        vmkKey: decryptionKey,
         ciphertextB64: asset.encryptedTitle,
         ivB64: asset.titleIV,
         aad: buildAssetTitleAad({
@@ -184,7 +289,7 @@ export async function decryptAssetRecord({ vmkKey, asset, userId }) {
         }),
       }),
       decryptTextWithVmk({
-        vmkKey,
+        vmkKey: decryptionKey,
         ciphertextB64: asset.encryptedPayload,
         ivB64: asset.encryptionIV,
         aad: buildAssetPayloadAad({
@@ -203,16 +308,18 @@ export async function decryptAssetRecord({ vmkKey, asset, userId }) {
             if (!fileRef?.encryptedFileName || !fileRef?.fileNameIV) {
               return fileRef;
             }
+            const fileEncVer =
+              fileRef.encryptionVersion || (keyFormatVersion === 2 ? 2 : 1);
             try {
               const name = await decryptTextWithVmk({
-                vmkKey,
+                vmkKey: decryptionKey,
                 ciphertextB64: fileRef.encryptedFileName,
                 ivB64: fileRef.fileNameIV,
                 aad: buildFileNameAad({
                   userId: ownerId,
                   assetId: asset.id,
                   fileId: fileRef.id,
-                  encryptionVersion: fileRef.encryptionVersion || 1,
+                  encryptionVersion: fileEncVer,
                 }),
               });
               return { ...fileRef, decryptedName: name, nameDecryptedOk: true };
@@ -429,18 +536,42 @@ export async function encryptFileForUpload({
 }
 
 /**
- * Decrypts downloaded file ciphertext in memory verifying AAD and GCM authentication tag.
+ * Decrypts downloaded file ciphertext in memory supporting both v1 (VMK) and v2 (assetDEK).
  */
 export async function decryptDownloadedFile({
-  vmkKey,
+  vmkKey = null,
+  dekKey = null,
+  asset = null,
   encryptedArrayBuffer,
   fileMeta,
   userId,
   assetId,
 }) {
-  const ownerId = fileMeta.userId || userId;
-  const encryptionVersion = fileMeta.encryptionVersion || 1;
+  const ownerId = fileMeta.userId || asset?.userId || userId;
+  const encryptionVersion =
+    fileMeta.encryptionVersion ||
+    ((fileMeta.keyFormatVersion || asset?.keyFormatVersion || 1) === 2 ? 2 : 1);
   const ivBytes = base64ToBytes(fileMeta.encryptionIV);
+
+  let decryptionKey = dekKey;
+  if (!decryptionKey) {
+    if (!vmkKey) {
+      throw new Error("Missing decryption key for attachment.");
+    }
+    if ((fileMeta.keyFormatVersion || asset?.keyFormatVersion || 1) === 2) {
+      if (!asset?.ownerWrappedDek || !asset?.ownerDekIv) {
+        throw new Error("Missing owner DEK envelope for v2 attachment.");
+      }
+      decryptionKey = await unwrapAssetDekForOwner({
+        asset,
+        vmkKey,
+        userId: ownerId,
+        extractable: false,
+      });
+    } else {
+      decryptionKey = vmkKey;
+    }
+  }
 
   const [plainFileBuffer, plainFileName] = await Promise.all([
     crypto.subtle.decrypt(
@@ -454,11 +585,11 @@ export async function decryptDownloadedFile({
           encryptionVersion,
         }),
       },
-      vmkKey,
+      decryptionKey,
       encryptedArrayBuffer
     ),
     decryptTextWithVmk({
-      vmkKey,
+      vmkKey: decryptionKey,
       ciphertextB64: fileMeta.encryptedFileName,
       ivB64: fileMeta.fileNameIV,
       aad: buildFileNameAad({

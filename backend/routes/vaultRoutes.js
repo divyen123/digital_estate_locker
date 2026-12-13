@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireRecentAuth } from "../middleware/requireRecentAuth.js";
 import { validateBody } from "../middleware/validateRequest.js";
 import {
+  validateReleaseKekBody,
   validateVaultKeyEnvelopeUpdateBody,
   validateVaultSetupBody,
 } from "../utils/vaultValidators.js";
@@ -60,6 +61,16 @@ export function createVaultRoutes({
     requireRecentAuth,
     validateBody(validateVaultKeyEnvelopeUpdateBody),
     controller.updateKeyEnvelope
+  );
+
+  router.put(
+    "/release-kek",
+    rateLimiters.vaultLimiter,
+    csrfProtection,
+    requireVaultUnlock,
+    requireRecentAuth,
+    validateBody(validateReleaseKekBody),
+    controller.upsertReleaseKek
   );
 
   return router;

@@ -1,3 +1,4 @@
+import EmergencyShareContribution from "../models/EmergencyShareContribution.js";
 import EncryptedKeyShare from "../models/EncryptedKeyShare.js";
 import KeyShareSet from "../models/KeyShareSet.js";
 import RecoveryConfiguration from "../models/RecoveryConfiguration.js";
@@ -16,6 +17,7 @@ export async function invalidateActiveShareSet({
   statusToSet = "revoked",
   pullContactId = null,
   onlyIfParticipantContactId = null,
+  shareTargetType = null,
 }) {
   const now = new Date();
 
@@ -30,42 +32,61 @@ export async function invalidateActiveShareSet({
   if (onlyIfParticipantContactId) {
     filter["participantRefs.trustedContactId"] = onlyIfParticipantContactId;
   }
+  if (shareTargetType) {
+    filter.shareTargetType = shareTargetType;
+  }
 
-  const activeSet = await KeyShareSet.findOne(filter);
-  if (!activeSet) {
+  const activeSets = await KeyShareSet.find(filter);
+  if (activeSets.length === 0) {
     return null;
   }
 
-  activeSet.status = statusToSet;
-  activeSet.revocationReason = reason;
-  activeSet.revokedAt = now;
-  await activeSet.save();
+  const revokedSetIds = [];
+  const configSetUpdate = {};
+
+  for (const activeSet of activeSets) {
+    activeSet.status = statusToSet;
+    activeSet.revocationReason = reason;
+    activeSet.revokedAt = now;
+    await activeSet.save();
+    revokedSetIds.push(activeSet._id);
+
+    const target = activeSet.shareTargetType || "vault_master_key";
+    if (target === "emergency_release_kek") {
+      configSetUpdate.activeEmergencyShareSetId = null;
+      configSetUpdate.emergencyNeedsRegeneration = true;
+    } else {
+      configSetUpdate.activeShareSetId = null;
+      configSetUpdate.needsRegeneration = true;
+    }
+  }
 
   await Promise.all([
     EncryptedKeyShare.updateMany(
-      { shareSetId: activeSet._id, status: "active" },
+      { shareSetId: { $in: revokedSetIds }, status: "active" },
       { $set: { status: statusToSet, revokedAt: now } }
     ),
+    EmergencyShareContribution.deleteMany({
+      ownerUserId,
+      shareSetId: { $in: revokedSetIds },
+    }),
     RecoveryConfiguration.updateOne(
       { ownerUserId },
-      {
-        $set: {
-          activeShareSetId: null,
-          needsRegeneration: true,
-        },
-      }
+      { $set: configSetUpdate }
     ),
-    recordPhase5AuditEvent({
-      ownerUserId,
-      actorUserId,
-      actorRole,
-      eventType: "SHARE_SET_REVOKED",
-      targetContactId,
-      targetShareSetId: activeSet._id,
-      outcome: "success",
-      details: reason,
-    }),
+    ...revokedSetIds.map((setId) =>
+      recordPhase5AuditEvent({
+        ownerUserId,
+        actorUserId,
+        actorRole,
+        eventType: "SHARE_SET_REVOKED",
+        targetContactId,
+        targetShareSetId: setId,
+        outcome: "success",
+        details: reason,
+      })
+    ),
   ]);
 
-  return activeSet;
+  return activeSets[0];
 }

@@ -393,3 +393,198 @@ export function buildContactReviewCancelledEmail({
     ),
   };
 }
+
+export function buildEmergencyAccessRequestedOwnerEmail({
+  ownerName,
+  requesterName,
+  claimedEmergencyType,
+  requestUrl,
+}) {
+  const safeOwner = escapeHtml(ownerName);
+  const safeRequester = escapeHtml(requesterName);
+  const safeType = escapeHtml(claimedEmergencyType);
+  const safeUrl = escapeHtml(requestUrl);
+
+  return {
+    subject:
+      "Urgent: Emergency access request submitted — Digital Estate Planner",
+    text: `Hello ${ownerName},\n\n${requesterName} submitted a "${claimedEmergencyType}" emergency access request for your Digital Estate Planner account.\n\nNo vault keys, Shamir shares, or assets have been released. Independent verification, quorum approvals, and your waiting period are required before any access.\n\nIf you are safe or do not authorize this request, sign in immediately to cancel or dispute it:\n${requestUrl}`,
+    html: wrapEmailLayout(
+      "Emergency Access Request Initiated",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeOwner}, <strong>${safeRequester}</strong> submitted an emergency access request citing <strong>${safeType}</strong>.
+        </p>
+        <div style="background:#0d1422; border:1px solid #25344d; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:13px; color:#a8b8cf;">
+          No vault contents, encryption keys, or Shamir shares have been released. Independent verification, multi-party approvals, and your configured waiting period remain enforced.
+        </div>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Review, Dispute, or Cancel Request
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildEmergencyAccessRequestedContactEmail({
+  contactName,
+  ownerName,
+  requesterName,
+  claimedEmergencyType,
+  requestUrl,
+}) {
+  const safeContact = escapeHtml(contactName);
+  const safeOwner = escapeHtml(ownerName);
+  const safeRequester = escapeHtml(requesterName);
+  const safeType = escapeHtml(claimedEmergencyType);
+  const safeUrl = escapeHtml(requestUrl);
+
+  return {
+    subject: `Emergency access review requested for ${ownerName} — Digital Estate Planner`,
+    text: `Hello ${contactName},\n\n${requesterName} initiated a "${claimedEmergencyType}" emergency access request for ${ownerName}'s estate.\n\nSign in with your verified account to review verification details, submit an independent decision, or flag suspicious activity:\n${requestUrl}`,
+    html: wrapEmailLayout(
+      "Emergency Access Request Requires Review",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeContact}, <strong>${safeRequester}</strong> submitted an emergency access request (<strong>${safeType}</strong>) for <strong>${safeOwner}</strong>.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Inspect &amp; Respond in Digital Estate Planner
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildEmergencyVerificationUpdatedEmail({
+  recipientName,
+  ownerName,
+  outcome,
+  requestUrl,
+}) {
+  const safeRecipient = escapeHtml(recipientName);
+  const safeOwner = escapeHtml(ownerName);
+  const safeOutcome = escapeHtml(outcome);
+  const safeUrl = escapeHtml(requestUrl);
+
+  return {
+    subject: `Emergency access verification ${outcome} for ${ownerName} — Digital Estate Planner`,
+    text: `Hello ${recipientName},\n\nIndependent verification for ${ownerName}'s emergency access request was recorded with outcome: ${outcome}.\n\nView request status:\n${requestUrl}`,
+    html: wrapEmailLayout(
+      "Independent Verification Recorded",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeRecipient}, independent manual verification for <strong>${safeOwner}</strong>&apos;s emergency access request has outcome: <strong>${safeOutcome}</strong>.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            View Request Status
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildEmergencyWaitingStartedEmail({
+  recipientName,
+  ownerName,
+  isOwner,
+  waitingEndsAtIso,
+  requestUrl,
+}) {
+  const safeRecipient = escapeHtml(recipientName);
+  const safeOwner = escapeHtml(ownerName);
+  const safeEnds = escapeHtml(waitingEndsAtIso);
+  const safeUrl = escapeHtml(requestUrl);
+
+  return {
+    subject: isOwner
+      ? "Action required: Emergency access waiting period active — Digital Estate Planner"
+      : `Emergency access waiting period started for ${ownerName} — Digital Estate Planner`,
+    text: isOwner
+      ? `Hello ${recipientName},\n\nAn emergency access request for your account completed independent verification and multi-party approval. A waiting period is now active until ${waitingEndsAtIso} UTC.\n\nNo vault keys or shares are released during the waiting period. Sign in immediately to cancel or dispute if unauthorized:\n${requestUrl}`
+      : `Hello ${recipientName},\n\nThe emergency access request for ${ownerName} has entered its mandatory waiting period ending ${waitingEndsAtIso} UTC. If you suspect suspicious activity, sign in to flag/dispute:\n${requestUrl}`,
+    html: wrapEmailLayout(
+      "Emergency Waiting Period Started",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeRecipient}, ${
+            isOwner
+              ? "an emergency access request on your estate passed verification and multi-party quorum and entered the waiting period."
+              : `the emergency access request for <strong>${safeOwner}</strong> passed verification and quorum and entered the waiting period.`
+          } Waiting period ends at <strong>${safeEnds} UTC</strong>.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            ${isOwner ? "Cancel or Dispute Request" : "Inspect Waiting Period"}
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildEmergencyRecoveryAuthorizedEmail({
+  recipientName,
+  ownerName,
+  isOwner,
+  requestUrl,
+}) {
+  const safeRecipient = escapeHtml(recipientName);
+  const safeOwner = escapeHtml(ownerName);
+  const safeUrl = escapeHtml(requestUrl);
+
+  return {
+    subject: isOwner
+      ? "Notice: Emergency access waiting period completed — Digital Estate Planner"
+      : `Emergency recovery authorized for ${ownerName} — Digital Estate Planner`,
+    text: `Hello ${recipientName},\n\nAll prerequisites and waiting period elapsed for ${ownerName}'s emergency access request. No Shamir shares or secrets are included in this email.\n\nOpen the application cleanly to proceed or dispute:\n${requestUrl}`,
+    html: wrapEmailLayout(
+      "Emergency Recovery Prerequisites Completed",
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeRecipient}, verification, approval quorum, and waiting period have completed for <strong>${safeOwner}</strong>&apos;s emergency access request. No key shares or vault contents are transmitted via email.
+        </p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block; background:#10b981; color:#04150f; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px; font-size:14px;">
+            Open Emergency Access Case
+          </a>
+        </p>
+      `
+    ),
+  };
+}
+
+export function buildEmergencyRequestTerminalEmail({
+  recipientName,
+  ownerName,
+  actionType,
+  actedAtIso,
+  requestUrl,
+}) {
+  const safeRecipient = escapeHtml(recipientName);
+  const safeOwner = escapeHtml(ownerName);
+  const label = actionType === "disputed" ? "Disputed / Flagged" : "Cancelled";
+  const safeUrl = escapeHtml(requestUrl);
+
+  return {
+    subject: `Emergency access request ${actionType} for ${ownerName} — Digital Estate Planner`,
+    text: `Hello ${recipientName},\n\nThe emergency access request for ${ownerName} has been marked as ${label} on ${actedAtIso} UTC. Any pending recovery authorization has been halted.\n\nStatus link:\n${requestUrl}`,
+    html: wrapEmailLayout(
+      `Emergency Access Request ${label}`,
+      `
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#a8b8cf;">
+          Hello ${safeRecipient}, the emergency access request for <strong>${safeOwner}</strong> was marked <strong>${escapeHtml(label)}</strong> on <strong>${escapeHtml(actedAtIso)} UTC</strong>. Recovery authorization is halted.
+        </p>
+        <p style="margin:0; font-size:12px; color:#8b9db8;">
+          View audit history: <a href="${safeUrl}" style="color:#34d399;">${safeUrl}</a>
+        </p>
+      `
+    ),
+  };
+}

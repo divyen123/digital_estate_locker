@@ -133,5 +133,25 @@ export function createRateLimiters(overrides = {}) {
       max: overrides.emergencyReviewMax ?? 60,
       message: "Too many emergency review requests. Please slow down briefly.",
     }),
+    emergencyPolicyLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.emergencyPolicyMax ?? 40,
+      message: "Too many emergency access policy changes. Please slow down briefly.",
+    }),
+    emergencyRequestLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.emergencyRequestMax ?? 30,
+      message: "Too many emergency access request actions. Please try again later.",
+    }),
+    emergencyDecisionLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.emergencyDecisionMax ?? 40,
+      message: "Too many emergency verification or approval actions. Please slow down briefly.",
+    }),
+    emergencyRecoveryLimiter: createLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: overrides.emergencyRecoveryMax ?? 40,
+      message: "Too many emergency Shamir recovery attempts. Please try again later.",
+    }),
   };
 }

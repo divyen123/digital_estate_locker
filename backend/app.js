@@ -9,12 +9,14 @@ import { createAppLockController } from "./controllers/appLockController.js";
 import { createAssetController } from "./controllers/assetController.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createDeadMansSwitchController } from "./controllers/deadMansSwitchController.js";
+import { createEmergencyAccessController } from "./controllers/emergencyAccessController.js";
 import { createEmergencyReviewController } from "./controllers/emergencyReviewController.js";
 import { createRecipientKeyController } from "./controllers/recipientKeyController.js";
 import { createRecoveryController } from "./controllers/recoveryController.js";
 import { createSecurityController } from "./controllers/securityController.js";
 import { createTrustedContactController } from "./controllers/trustedContactController.js";
 import { createVaultController } from "./controllers/vaultController.js";
+import { createVaultMigrationController } from "./controllers/vaultMigrationController.js";
 import {
   createCsrfProtection,
   validateOrigin,
@@ -31,12 +33,14 @@ import { createAppLockRoutes } from "./routes/appLockRoutes.js";
 import { createAssetRoutes } from "./routes/assetRoutes.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
 import { createDeadMansSwitchRoutes } from "./routes/deadMansSwitchRoutes.js";
+import { createEmergencyAccessRoutes } from "./routes/emergencyAccessRoutes.js";
 import { createEmergencyReviewRoutes } from "./routes/emergencyReviewRoutes.js";
 import healthRoutes from "./routes/healthRoutes.js";
 import { createRecipientKeyRoutes } from "./routes/recipientKeyRoutes.js";
 import { createRecoveryRoutes } from "./routes/recoveryRoutes.js";
 import { createSecurityRoutes } from "./routes/securityRoutes.js";
 import { createTrustedContactRoutes } from "./routes/trustedContactRoutes.js";
+import { createVaultMigrationRoutes } from "./routes/vaultMigrationRoutes.js";
 import { createVaultRoutes } from "./routes/vaultRoutes.js";
 import { createLocalVaultStorage } from "./services/vaultStorageService.js";
 import { AppError } from "./utils/AppError.js";
@@ -145,6 +149,10 @@ export function createApp({
   const activeVaultStorage =
     vaultStorage || createLocalVaultStorage(securityConfig.vault.storageDir);
   const vaultController = createVaultController();
+  const vaultMigrationController = createVaultMigrationController({
+    securityConfig,
+    vaultStorage: activeVaultStorage,
+  });
   const assetController = createAssetController({
     securityConfig,
     vaultStorage: activeVaultStorage,
@@ -158,6 +166,9 @@ export function createApp({
   });
   const deadMansSwitchController = createDeadMansSwitchController();
   const emergencyReviewController = createEmergencyReviewController();
+  const emergencyAccessController = createEmergencyAccessController({
+    vaultStorage: activeVaultStorage,
+  });
 
   // Phase 1 health routes
   app.use("/api/health", healthRoutes);
@@ -196,7 +207,19 @@ export function createApp({
     })
   );
 
-  // Phase 4 encrypted Digital Asset Vault & document routes
+  // Phase 4 & 7 encrypted Digital Asset Vault & migration routes
+  app.use(
+    "/api/vault/migration",
+    createVaultMigrationRoutes({
+      controller: vaultMigrationController,
+      securityConfig,
+      requireAuth,
+      requireVaultUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
   app.use(
     "/api/vault",
     createVaultRoutes({
@@ -276,6 +299,19 @@ export function createApp({
       controller: emergencyReviewController,
       requireAuth,
       requireAppUnlock,
+      csrfProtection: doubleCsrfProtection,
+      rateLimiters,
+    })
+  );
+
+  // Phase 7 Emergency Access Policy, Verification, Multi-Party Approval, and Controlled Recovery
+  app.use(
+    "/api/emergency-access",
+    createEmergencyAccessRoutes({
+      controller: emergencyAccessController,
+      requireAuth,
+      requireAppUnlock,
+      requireVaultUnlock,
       csrfProtection: doubleCsrfProtection,
       rateLimiters,
     })

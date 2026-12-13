@@ -1,10 +1,11 @@
 import mongoose from "mongoose";
 import { runDeadMansSwitchTick } from "../services/deadMansSwitchSchedulerService.js";
+import { runEmergencyAccessTick } from "../services/emergencyAccessService.js";
 
 /**
  * Non-overlapping interval scheduler runner for Dead-Man's Switch deadline checks,
- * grace-period reminders, review initiation, and tracked notification retries.
- * Safe to start alongside Express without external Redis/BullMQ dependencies.
+ * grace-period reminders, review initiation, tracked notification retries, and
+ * Phase 7 emergency-access waiting-period sweeps.
  */
 export function startDeadMansSwitchScheduler({
   intervalMs = 60_000,
@@ -26,7 +27,9 @@ export function startDeadMansSwitchScheduler({
 
     running = true;
     try {
-      await runDeadMansSwitchTick({ now: new Date() });
+      const now = new Date();
+      await runDeadMansSwitchTick({ now });
+      await runEmergencyAccessTick({ now });
     } catch (error) {
       onError?.(error);
     } finally {

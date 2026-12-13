@@ -36,6 +36,22 @@ const vaultFileSchema = new mongoose.Schema(
       default: 1,
       required: true,
     },
+    keyFormatVersion: {
+      type: Number,
+      enum: [1, 2],
+      default: 1,
+      required: true,
+    },
+    dekVersion: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    legacyFileLocation: {
+      type: String,
+      default: null,
+      select: false,
+    },
     mimeType: {
       type: String,
       required: true,
@@ -62,6 +78,8 @@ vaultFileSchema.methods.toSafeObject = function toSafeObject() {
     fileNameIV: this.fileNameIV,
     encryptionIV: this.encryptionIV,
     encryptionVersion: this.encryptionVersion,
+    keyFormatVersion: this.keyFormatVersion || 1,
+    dekVersion: this.dekVersion || 1,
     mimeType: this.mimeType,
     encryptedSize: this.encryptedSize,
     createdAt: this.createdAt,

@@ -42,6 +42,25 @@ export const DEAD_MANS_SWITCH_DEFAULT_REMINDERS_DAYS = [3, 1, 0];
 export const DEAD_MANS_SWITCH_GRACE_CADENCE_OPTIONS_DAYS = [0, 1, 3, 7];
 export const DEAD_MANS_SWITCH_DEFAULT_POLL_MS = 60 * 1000; // 60 seconds
 
+// Phase 7 Emergency Access & Controlled Inheritance policies
+export const EMERGENCY_ACCESS_WAITING_PERIODS_DAYS = [1, 3, 7, 14, 30];
+export const EMERGENCY_ACCESS_DEFAULT_WAITING_DAYS = 7;
+export const EMERGENCY_ACCESS_DEFAULT_APPROVAL_THRESHOLD = 2;
+export const EMERGENCY_ACCESS_MIN_APPROVAL_THRESHOLD = 1;
+export const EMERGENCY_ACCESS_MAX_APPROVAL_THRESHOLD = 12;
+export const EMERGENCY_ACCESS_CLAIMED_TYPES = ["death", "incapacity"];
+export const EMERGENCY_ACCESS_VERIFICATION_METHODS = [
+  "manual_document_review",
+  "external_confirmation_attestation",
+  "trusted_verifier_review",
+  "legal_notice_review",
+];
+export const EMERGENCY_ACCESS_RELEASE_MODES = [
+  "selected_categories",
+  "selected_assets",
+  "categories_plus_assets",
+];
+
 /**
  * Resolves the session secret strictly from environment variables in production.
  * In development only, generates an ephemeral per-process CSPRNG secret if unset.

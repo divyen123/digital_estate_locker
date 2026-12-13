@@ -18,10 +18,17 @@ import { isValidObjectId } from "../utils/validators.js";
  * @param {{ securityConfig: ReturnType<import("../config/security.js").getSecurityConfig> }} deps
  */
 export function createRecoveryController({ securityConfig }) {
-  function shareSetAllocationSignature(userId, vaultId, shareSetId, vaultKeyVersion) {
+  function shareSetAllocationSignature(
+    userId,
+    vaultId,
+    shareSetId,
+    vaultKeyVersion,
+    shareTargetType = "vault_master_key",
+    releaseKekVersion = 0
+  ) {
     return signAllocationPayload(
       securityConfig.sessionSecret,
-      `shareset:${String(userId)}:${String(vaultId)}:${String(shareSetId)}:${Number(vaultKeyVersion)}`
+      `shareset:${String(userId)}:${String(vaultId)}:${String(shareSetId)}:${Number(vaultKeyVersion)}:${String(shareTargetType)}:${Number(releaseKekVersion || 0)}`
     );
   }
 
@@ -59,18 +66,34 @@ export function createRecoveryController({ securityConfig }) {
       const vault = await requireInitializedVault(req.user._id);
       const config = await getOrCreateRecoveryConfig(req.user._id, vault._id);
 
-      const [activeShareSet, recentShareSets, eligibleContacts] =
-        await Promise.all([
-          KeyShareSet.findOne({ ownerUserId: req.user._id, status: "active" }),
-          KeyShareSet.find({ ownerUserId: req.user._id })
-            .sort({ createdAt: -1 })
-            .limit(10),
-          TrustedContact.find({
-            ownerUserId: req.user._id,
-            status: "active",
-            role: "recovery_participant",
-          }).sort({ displayName: 1 }),
-        ]);
+      const [
+        activeShareSet,
+        activeEmergencyShareSet,
+        recentShareSets,
+        eligibleContacts,
+      ] = await Promise.all([
+        KeyShareSet.findOne({
+          ownerUserId: req.user._id,
+          status: "active",
+          $or: [
+            { shareTargetType: "vault_master_key" },
+            { shareTargetType: { $exists: false } },
+          ],
+        }),
+        KeyShareSet.findOne({
+          ownerUserId: req.user._id,
+          status: "active",
+          shareTargetType: "emergency_release_kek",
+        }),
+        KeyShareSet.find({ ownerUserId: req.user._id })
+          .sort({ createdAt: -1 })
+          .limit(12),
+        TrustedContact.find({
+          ownerUserId: req.user._id,
+          status: "active",
+          role: "recovery_participant",
+        }).sort({ displayName: 1 }),
+      ]);
 
       const eligibleUserIds = eligibleContacts.map((c) => c.contactUserId);
       const activeKeys = await RecipientPublicKey.find({
@@ -101,9 +124,16 @@ export function createRecoveryController({ securityConfig }) {
         vault: {
           vaultId: String(vault._id),
           keyVersion: vault.keyVersion,
+          encryptionSchemaVersion: vault.encryptionSchemaVersion || 1,
+          releaseKekVersion: vault.releaseKekVersion || 0,
+          releaseKekRotationRequired: Boolean(vault.releaseKekRotationRequired),
+          hasReleaseKek: Boolean(vault.wrappedEmergencyReleaseKek),
         },
         eligibleParticipants,
         activeShareSet: activeShareSet ? activeShareSet.toSafeObject() : null,
+        activeEmergencyShareSet: activeEmergencyShareSet
+          ? activeEmergencyShareSet.toSafeObject()
+          : null,
         recentShareSets: recentShareSets.map((s) => s.toSafeObject()),
       });
     } catch (error) {
@@ -210,6 +240,45 @@ export function createRecoveryController({ securityConfig }) {
   async function prepareShareSet(req, res, next) {
     try {
       const vault = await requireInitializedVault(req.user._id);
+      const rawTarget = req.body?.shareTargetType;
+      const shareTargetType =
+        rawTarget === undefined ? "vault_master_key" : rawTarget;
+
+      if (
+        !["vault_master_key", "emergency_release_kek"].includes(shareTargetType)
+      ) {
+        return next(
+          new AppError("Unsupported shareTargetType.", 400, {
+            code: "INVALID_SHARE_TARGET_TYPE",
+          })
+        );
+      }
+
+      if (shareTargetType === "emergency_release_kek") {
+        if (!vault.wrappedEmergencyReleaseKek || !vault.releaseKekVersion) {
+          return next(
+            new AppError(
+              "Initialize your Emergency ReleaseKEK before generating emergency recovery shares.",
+              400,
+              { code: "RELEASE_KEK_NOT_INITIALIZED" }
+            )
+          );
+        }
+        if (vault.releaseKekRotationRequired) {
+          return next(
+            new AppError(
+              "Rotate your Emergency ReleaseKEK and re-sync asset grants before generating new emergency recovery shares.",
+              409,
+              { code: "RELEASE_KEK_ROTATION_REQUIRED" }
+            )
+          );
+        }
+      }
+
+      const releaseKekVersion =
+        shareTargetType === "emergency_release_kek"
+          ? vault.releaseKekVersion
+          : null;
       const shareSetId = new mongoose.Types.ObjectId().toString();
       const userIdStr = String(req.user._id);
       const vaultIdStr = String(vault._id);
@@ -218,7 +287,9 @@ export function createRecoveryController({ securityConfig }) {
         userIdStr,
         vaultIdStr,
         shareSetId,
-        vault.keyVersion
+        vault.keyVersion,
+        shareTargetType,
+        releaseKekVersion || 0
       );
 
       return res.status(200).json({
@@ -228,7 +299,10 @@ export function createRecoveryController({ securityConfig }) {
           vaultId: vaultIdStr,
           ownerUserId: userIdStr,
           vaultKeyVersion: vault.keyVersion,
-          encryptionVersion: 1,
+          shareTargetType,
+          releaseKekVersion,
+          encryptionVersion:
+            shareTargetType === "emergency_release_kek" ? 2 : 1,
           allocationToken,
         },
       });
@@ -245,6 +319,8 @@ export function createRecoveryController({ securityConfig }) {
         allocationToken,
         threshold,
         vaultKeyVersion,
+        shareTargetType = "vault_master_key",
+        releaseKekVersion = null,
         shares,
       } = req.body;
 
@@ -258,11 +334,43 @@ export function createRecoveryController({ securityConfig }) {
         );
       }
 
+      if (shareTargetType === "emergency_release_kek") {
+        if (!vault.wrappedEmergencyReleaseKek || !vault.releaseKekVersion) {
+          return next(
+            new AppError(
+              "Emergency ReleaseKEK is not initialized.",
+              400,
+              { code: "RELEASE_KEK_NOT_INITIALIZED" }
+            )
+          );
+        }
+        if (vault.releaseKekRotationRequired) {
+          return next(
+            new AppError(
+              "Rotate ReleaseKEK after scope exclusions before creating emergency shares.",
+              409,
+              { code: "RELEASE_KEK_ROTATION_REQUIRED" }
+            )
+          );
+        }
+        if (releaseKekVersion !== vault.releaseKekVersion) {
+          return next(
+            new AppError(
+              "ReleaseKEK version mismatch. Reload and retry share generation.",
+              409,
+              { code: "RELEASE_KEK_VERSION_CONFLICT" }
+            )
+          );
+        }
+      }
+
       const expectedSig = shareSetAllocationSignature(
         req.user._id,
         vault._id,
         shareSetId,
-        vault.keyVersion
+        vault.keyVersion,
+        shareTargetType,
+        shareTargetType === "emergency_release_kek" ? vault.releaseKekVersion : 0
       );
       if (!timingSafeEqualHex(allocationToken, expectedSig)) {
         return next(
@@ -359,24 +467,39 @@ export function createRecoveryController({ securityConfig }) {
           recipientKeyVersion: recKey.keyVersion,
           recipientKeyFingerprint: recKey.keyFingerprint,
           vaultKeyVersion: vault.keyVersion,
+          shareTargetType,
+          releaseKekVersion:
+            shareTargetType === "emergency_release_kek"
+              ? vault.releaseKekVersion
+              : null,
           shareIndex: share.shareIndex,
           ephemeralPublicKeySpkiB64: share.ephemeralPublicKeySpkiB64,
           encryptedShareCiphertext: share.encryptedShareCiphertext,
           encryptionIV: share.encryptionIV,
           encryptionAlgorithm: "ECDH-P256+HKDF-SHA256+AES-256-GCM",
-          encryptionVersion: 1,
+          encryptionVersion: shareTargetType === "emergency_release_kek" ? 2 : 1,
           status: "active",
         });
       }
 
       const now = new Date();
+      const targetMatch =
+        shareTargetType === "emergency_release_kek"
+          ? { shareTargetType: "emergency_release_kek" }
+          : {
+              $or: [
+                { shareTargetType: "vault_master_key" },
+                { shareTargetType: { $exists: false } },
+              ],
+            };
       const priorActive = await KeyShareSet.findOne({
         ownerUserId: req.user._id,
         status: "active",
+        ...targetMatch,
       });
       if (priorActive) {
         priorActive.status = "superseded";
-        priorActive.revocationReason = `Superseded by new ${threshold}-of-${shares.length} share set.`;
+        priorActive.revocationReason = `Superseded by new ${threshold}-of-${shares.length} (${shareTargetType}) share set.`;
         priorActive.revokedAt = now;
         await priorActive.save();
 
@@ -391,6 +514,11 @@ export function createRecoveryController({ securityConfig }) {
         ownerUserId: req.user._id,
         vaultId: vault._id,
         vaultKeyVersion: vault.keyVersion,
+        shareTargetType,
+        releaseKekVersion:
+          shareTargetType === "emergency_release_kek"
+            ? vault.releaseKekVersion
+            : null,
         threshold,
         totalShares: shares.length,
         participantRefs,
@@ -398,6 +526,17 @@ export function createRecoveryController({ securityConfig }) {
       });
 
       const createdShares = await EncryptedKeyShare.insertMany(shareDocs);
+
+      const configSet =
+        shareTargetType === "emergency_release_kek"
+          ? {
+              activeEmergencyShareSetId: createdSet._id,
+              emergencyNeedsRegeneration: false,
+            }
+          : {
+              activeShareSetId: createdSet._id,
+              needsRegeneration: false,
+            };
 
       await RecoveryConfiguration.findOneAndUpdate(
         { ownerUserId: req.user._id },
@@ -407,8 +546,7 @@ export function createRecoveryController({ securityConfig }) {
             requiredThreshold: threshold,
             totalParticipants: shares.length,
             participantContactIds: eligibleContacts.map((c) => c._id),
-            activeShareSetId: createdSet._id,
-            needsRegeneration: false,
+            ...configSet,
             lastConfiguredAt: now,
           },
         },
@@ -422,7 +560,7 @@ export function createRecoveryController({ securityConfig }) {
         eventType: "SHARE_SET_GENERATED",
         targetShareSetId: createdSet._id,
         outcome: "success",
-        details: `Generated ${threshold}-of-${shares.length} encrypted key share set (vault key v${vault.keyVersion}).`,
+        details: `Generated ${threshold}-of-${shares.length} ${shareTargetType} share set (vault key v${vault.keyVersion}${shareTargetType === "emergency_release_kek" ? `, ReleaseKEK v${vault.releaseKekVersion}` : ""}).`,
       });
 
       return res.status(201).json({
@@ -493,6 +631,7 @@ export function createRecoveryController({ securityConfig }) {
         ownerUserId: req.user._id,
         actorUserId: req.user._id,
         actorRole: "owner",
+        shareTargetType: shareSet.shareTargetType || "vault_master_key",
         reason: "Share set manually revoked by vault owner.",
       });
 

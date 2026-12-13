@@ -274,6 +274,22 @@ export function validateCreateShareSetBody(body) {
   if (!Number.isInteger(body.vaultKeyVersion) || body.vaultKeyVersion < 1) {
     errors.vaultKeyVersion = "vaultKeyVersion must be a positive integer.";
   }
+
+  const shareTargetType =
+    body.shareTargetType === undefined
+      ? "vault_master_key"
+      : body.shareTargetType;
+  if (!["vault_master_key", "emergency_release_kek"].includes(shareTargetType)) {
+    errors.shareTargetType =
+      "shareTargetType must be 'vault_master_key' or 'emergency_release_kek'.";
+  }
+
+  if (shareTargetType === "emergency_release_kek") {
+    if (!Number.isInteger(body.releaseKekVersion) || body.releaseKekVersion < 1) {
+      errors.releaseKekVersion =
+        "releaseKekVersion must be a positive integer for emergency_release_kek share sets.";
+    }
+  }
   if (
     !Number.isInteger(body.threshold) ||
     body.threshold < RECOVERY_MIN_THRESHOLD ||
@@ -370,9 +386,11 @@ export function validateCreateShareSetBody(body) {
       break;
     }
 
+    const expectedShareEncVer =
+      shareTargetType === "emergency_release_kek" ? 2 : 1;
     if (
       share.encryptionVersion !== undefined &&
-      share.encryptionVersion !== 1
+      share.encryptionVersion !== expectedShareEncVer
     ) {
       errors.shares = "Unsupported share encryptionVersion.";
       break;

@@ -2,8 +2,15 @@ import mongoose from "mongoose";
 import DigitalAsset, {
   DIGITAL_ASSET_CATEGORIES,
 } from "../models/DigitalAsset.js";
+import EmergencyAccessPolicy from "../models/EmergencyAccessPolicy.js";
+import EmergencyAssetKeyGrant from "../models/EmergencyAssetKeyGrant.js";
 import Vault from "../models/Vault.js";
 import VaultFile from "../models/VaultFile.js";
+import { invalidateActiveShareSet } from "../services/phase5LifecycleService.js";
+import {
+  isAssetPermittedByPolicy,
+  reevaluateActiveRequestsForOwner,
+} from "../services/emergencyAccessService.js";
 import { AppError } from "../utils/AppError.js";
 import { signAllocationPayload, timingSafeEqualHex } from "../utils/crypto.js";
 import { validateEncryptedFileMetadata } from "../utils/vaultValidators.js";
@@ -75,7 +82,16 @@ export function createAssetController({ securityConfig, vaultStorage }) {
         titleIV,
         encryptedPayload,
         encryptionIV,
+        keyFormatVersion = 1,
+        encryptionVersion = 1,
+        ownerWrappedDek = null,
+        ownerDekIv = null,
+        ownerDekVaultKeyVersion = null,
+        dekVersion = 1,
       } = req.body;
+
+      const resolvedFormat = Number(keyFormatVersion) === 2 ? 2 : 1;
+      const resolvedEncVer = resolvedFormat === 2 ? 2 : Number(encryptionVersion || 1);
 
       const expectedSig = assetAllocationSignature(req.user._id, assetId);
       if (!timingSafeEqualHex(allocationToken, expectedSig)) {
@@ -105,7 +121,15 @@ export function createAssetController({ securityConfig, vaultStorage }) {
         titleIV,
         encryptedPayload,
         encryptionIV,
-        encryptionVersion: 1,
+        encryptionVersion: resolvedEncVer,
+        keyFormatVersion: resolvedFormat,
+        ownerWrappedDek: resolvedFormat === 2 ? ownerWrappedDek : null,
+        ownerDekIv: resolvedFormat === 2 ? ownerDekIv : null,
+        ownerDekVaultKeyVersion:
+          resolvedFormat === 2 ? ownerDekVaultKeyVersion : null,
+        dekVersion: resolvedFormat === 2 ? dekVersion : 1,
+        migrationState: resolvedFormat === 2 ? "migrated" : "none",
+        migrationVerifiedAt: resolvedFormat === 2 ? new Date() : null,
         assetVersion: 1,
         fileReferences: [],
       });
@@ -240,7 +264,58 @@ export function createAssetController({ securityConfig, vaultStorage }) {
         encryptedPayload,
         encryptionIV,
         expectedAssetVersion,
+        ownerWrappedDek,
+        ownerDekIv,
+        ownerDekVaultKeyVersion,
+        dekVersion,
       } = req.body;
+
+      const existing = await DigitalAsset.findOne({
+        _id: assetId,
+        userId: req.user._id,
+      });
+
+      if (!existing) {
+        return next(
+          new AppError("Digital asset not found.", 404, {
+            code: "ASSET_NOT_FOUND",
+          })
+        );
+      }
+
+      const formatVer = existing.keyFormatVersion || 1;
+      if (formatVer === 2 && Number(req.body?.keyFormatVersion) === 1) {
+        return next(
+          new AppError(
+            "Downgrading a v2 per-asset DEK record back to v1 format is forbidden.",
+            400,
+            { code: "ASSET_FORMAT_DOWNGRADE_FORBIDDEN" }
+          )
+        );
+      }
+
+      const updateFields = {
+        category,
+        encryptedTitle,
+        titleIV,
+        encryptedPayload,
+        encryptionIV,
+        encryptionVersion: formatVer === 2 ? 2 : 1,
+      };
+      const dekEnvelopeChanged =
+        formatVer === 2 &&
+        ((ownerWrappedDek && ownerWrappedDek !== existing.ownerWrappedDek) ||
+          (dekVersion && dekVersion !== existing.dekVersion));
+      if (formatVer === 2 && ownerWrappedDek && ownerDekIv) {
+        updateFields.ownerWrappedDek = ownerWrappedDek;
+        updateFields.ownerDekIv = ownerDekIv;
+        if (ownerDekVaultKeyVersion) {
+          updateFields.ownerDekVaultKeyVersion = ownerDekVaultKeyVersion;
+        }
+        if (dekVersion) {
+          updateFields.dekVersion = dekVersion;
+        }
+      }
 
       const updated = await DigitalAsset.findOneAndUpdate(
         {
@@ -249,31 +324,13 @@ export function createAssetController({ securityConfig, vaultStorage }) {
           assetVersion: expectedAssetVersion,
         },
         {
-          $set: {
-            category,
-            encryptedTitle,
-            titleIV,
-            encryptedPayload,
-            encryptionIV,
-            encryptionVersion: 1,
-          },
+          $set: updateFields,
           $inc: { assetVersion: 1 },
         },
         { returnDocument: "after" }
       ).populate("fileReferences");
 
       if (!updated) {
-        const existsForOwner = await DigitalAsset.exists({
-          _id: assetId,
-          userId: req.user._id,
-        });
-        if (!existsForOwner) {
-          return next(
-            new AppError("Digital asset not found.", 404, {
-              code: "ASSET_NOT_FOUND",
-            })
-          );
-        }
         return next(
           new AppError(
             "Asset version mismatch. Reload the latest encrypted record before editing.",
@@ -281,6 +338,52 @@ export function createAssetController({ securityConfig, vaultStorage }) {
             { code: "ASSET_VERSION_CONFLICT" }
           )
         );
+      }
+
+      // If category moved out of permitted scope OR asset DEK rotated, revoke stale emergency grants immediately
+      if (existing.category !== updated.category || dekEnvelopeChanged) {
+        const policy = await EmergencyAccessPolicy.findOne({
+          ownerUserId: req.user._id,
+        });
+        const noLongerPermitted =
+          !policy || !isAssetPermittedByPolicy(updated, policy);
+        if (noLongerPermitted || dekEnvelopeChanged) {
+          const revoked = await EmergencyAssetKeyGrant.updateMany(
+            {
+              ownerUserId: req.user._id,
+              assetId: updated._id,
+              status: "active",
+            },
+            {
+              $set: {
+                status: "revoked",
+                revokedAt: new Date(),
+                revocationReason: noLongerPermitted
+                  ? "Asset moved to a non-permitted emergency category."
+                  : "Asset DEK envelope changed; emergency DEK grant requires resync.",
+              },
+            }
+          );
+          if (revoked.modifiedCount > 0 && noLongerPermitted) {
+            await Vault.updateOne(
+              { userId: req.user._id },
+              { $set: { releaseKekRotationRequired: true } }
+            );
+            await invalidateActiveShareSet({
+              ownerUserId: req.user._id,
+              actorUserId: req.user._id,
+              actorRole: "owner",
+              shareTargetType: "emergency_release_kek",
+              statusToSet: "superseded",
+              reason:
+                "Previously permitted asset was recategorized outside release scope; ReleaseKEK rotation required.",
+            });
+            await reevaluateActiveRequestsForOwner(req.user._id, {
+              actorUserId: req.user._id,
+              reason: "Asset recategorization revoked emergency grant.",
+            });
+          }
+        }
       }
 
       return res.status(200).json({
@@ -307,7 +410,7 @@ export function createAssetController({ securityConfig, vaultStorage }) {
       const asset = await DigitalAsset.findOne({
         _id: assetId,
         userId: req.user._id,
-      });
+      }).select("+pendingMigrationFiles");
       if (!asset) {
         return next(
           new AppError("Digital asset not found.", 404, {
@@ -319,20 +422,41 @@ export function createAssetController({ securityConfig, vaultStorage }) {
       const files = await VaultFile.find({
         assetId: asset._id,
         userId: req.user._id,
-      }).select("+encryptedFileLocation");
+      }).select("+encryptedFileLocation +legacyFileLocation");
+
+      const keysToDelete = [
+        ...files.map((f) => f.encryptedFileLocation).filter(Boolean),
+        ...files.map((f) => f.legacyFileLocation).filter(Boolean),
+        ...(asset.pendingMigrationFiles || [])
+          .map((p) => p.encryptedFileLocation)
+          .filter(Boolean),
+      ];
 
       await Promise.all(
-        files.map((file) =>
-          vaultStorage.deleteEncryptedObject({
-            storageKey: file.encryptedFileLocation,
-          })
+        keysToDelete.map((storageKey) =>
+          vaultStorage.deleteEncryptedObject({ storageKey }).catch(() => {})
         )
       );
 
-      await VaultFile.deleteMany({
-        assetId: asset._id,
-        userId: req.user._id,
-      });
+      await Promise.all([
+        VaultFile.deleteMany({
+          assetId: asset._id,
+          userId: req.user._id,
+        }),
+        EmergencyAssetKeyGrant.deleteMany({
+          assetId: asset._id,
+          ownerUserId: req.user._id,
+        }),
+        EmergencyAccessPolicy.updateOne(
+          { ownerUserId: req.user._id },
+          {
+            $pull: {
+              "releaseScope.allowedAssetIds": asset._id,
+              "releaseScope.excludedAssetIds": asset._id,
+            },
+          }
+        ),
+      ]);
       await DigitalAsset.deleteOne({
         _id: asset._id,
         userId: req.user._id,
@@ -393,7 +517,9 @@ export function createAssetController({ securityConfig, vaultStorage }) {
           fileId,
           assetId,
           userId,
-          encryptionVersion: 1,
+          keyFormatVersion: asset.keyFormatVersion || 1,
+          dekVersion: asset.dekVersion || 1,
+          encryptionVersion: (asset.keyFormatVersion || 1) === 2 ? 2 : 1,
           maxPlaintextFileBytes: securityConfig.vault.maxPlaintextFileBytes,
           allowedMimeTypes: securityConfig.vault.allowedMimeTypes,
           allocationToken,
@@ -505,6 +631,7 @@ export function createAssetController({ securityConfig, vaultStorage }) {
       });
       storageKeyWritten = storageKey;
 
+      const fileFormatVer = asset.keyFormatVersion || 1;
       const createdFile = await VaultFile.create({
         _id: fileId,
         userId: req.user._id,
@@ -513,7 +640,9 @@ export function createAssetController({ securityConfig, vaultStorage }) {
         encryptedFileName,
         fileNameIV,
         encryptionIV,
-        encryptionVersion: 1,
+        encryptionVersion: fileFormatVer === 2 ? 2 : 1,
+        keyFormatVersion: fileFormatVer,
+        dekVersion: fileFormatVer === 2 ? asset.dekVersion || 1 : 1,
         mimeType: mimeType.trim(),
         encryptedSize: req.file.buffer.length,
       });
@@ -581,6 +710,14 @@ export function createAssetController({ securityConfig, vaultStorage }) {
       res.setHeader(
         "X-Encryption-Version",
         String(fileRecord.encryptionVersion)
+      );
+      res.setHeader(
+        "X-Key-Format-Version",
+        String(fileRecord.keyFormatVersion || 1)
+      );
+      res.setHeader(
+        "X-Dek-Version",
+        String(fileRecord.dekVersion || 1)
       );
 
       return res.status(200).send(ciphertextBuffer);

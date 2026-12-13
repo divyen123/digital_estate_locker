@@ -131,9 +131,21 @@ export function validateVaultKeyEnvelopeUpdateBody(body) {
   return errors;
 }
 
-function validateAssetCipherFields(body, errors) {
+function validateAssetCipherFields(body, errors, { requireDekEnvelopeOnV2 = true } = {}) {
   if (!DIGITAL_ASSET_CATEGORIES.includes(body.category)) {
     errors.category = "Select a valid digital asset category.";
+  }
+
+  const keyFormatVersion =
+    body.keyFormatVersion === undefined ? 1 : Number(body.keyFormatVersion);
+  const encryptionVersion =
+    body.encryptionVersion === undefined ? 1 : Number(body.encryptionVersion);
+
+  if (![1, 2].includes(keyFormatVersion)) {
+    errors.keyFormatVersion = "Unsupported keyFormatVersion.";
+  }
+  if (![1, 2].includes(encryptionVersion)) {
+    errors.encryptionVersion = "Unsupported encryptionVersion.";
   }
 
   const titleErr = validateBase64Ciphertext(body.encryptedTitle, {
@@ -161,11 +173,42 @@ function validateAssetCipherFields(body, errors) {
       "titleIV and encryptionIV must be distinct 96-bit nonces.";
   }
 
-  if (
-    body.encryptionVersion !== undefined &&
-    body.encryptionVersion !== 1
-  ) {
-    errors.encryptionVersion = "Unsupported encryptionVersion.";
+  if (keyFormatVersion === 2 && requireDekEnvelopeOnV2) {
+    if (encryptionVersion !== 2) {
+      errors.encryptionVersion = "v2 DEK assets require encryptionVersion = 2.";
+    }
+    const dekErr = validateBase64Ciphertext(body.ownerWrappedDek, {
+      minBytes: MIN_WRAPPED_KEY_BYTE_LENGTH,
+      maxBytes: 256,
+      label: "ownerWrappedDek",
+    });
+    if (dekErr) errors.ownerWrappedDek = dekErr;
+
+    const dekIvErr = validateAesGcmIv(body.ownerDekIv, "ownerDekIv");
+    if (dekIvErr) errors.ownerDekIv = dekIvErr;
+
+    if (
+      body.ownerDekIv &&
+      (body.ownerDekIv === body.titleIV || body.ownerDekIv === body.encryptionIV)
+    ) {
+      errors.ownerDekIv =
+        "ownerDekIv must be distinct from titleIV and encryptionIV.";
+    }
+
+    if (
+      !Number.isInteger(body.ownerDekVaultKeyVersion) ||
+      body.ownerDekVaultKeyVersion < 1
+    ) {
+      errors.ownerDekVaultKeyVersion =
+        "ownerDekVaultKeyVersion must be a positive integer.";
+    }
+
+    if (
+      body.dekVersion !== undefined &&
+      (!Number.isInteger(body.dekVersion) || body.dekVersion < 1)
+    ) {
+      errors.dekVersion = "dekVersion must be a positive integer.";
+    }
   }
 }
 
@@ -190,7 +233,12 @@ export function validateUpdateAssetBody(body) {
     errors.expectedAssetVersion =
       "expectedAssetVersion must be provided as a positive integer.";
   }
-  validateAssetCipherFields(body, errors);
+  // During updates of existing v2 assets, either keep existing DEK envelope (omitted) or provide full updated DEK envelope
+  const hasAnyDekField =
+    body.ownerWrappedDek !== undefined || body.ownerDekIv !== undefined;
+  validateAssetCipherFields(body, errors, {
+    requireDekEnvelopeOnV2: Boolean(hasAnyDekField),
+  });
   return errors;
 }
 
@@ -230,10 +278,117 @@ export function validateEncryptedFileMetadata(body) {
 
   if (
     body.encryptionVersion !== undefined &&
-    Number(body.encryptionVersion) !== 1
+    ![1, 2].includes(Number(body.encryptionVersion))
   ) {
     errors.encryptionVersion = "Unsupported encryptionVersion.";
   }
 
+  if (
+    body.keyFormatVersion !== undefined &&
+    ![1, 2].includes(Number(body.keyFormatVersion))
+  ) {
+    errors.keyFormatVersion = "Unsupported keyFormatVersion.";
+  }
+
+  return errors;
+}
+
+export function validateReleaseKekBody(body) {
+  const errors = {};
+  const wrappedErr = validateBase64Ciphertext(body.wrappedEmergencyReleaseKek, {
+    minBytes: MIN_WRAPPED_KEY_BYTE_LENGTH,
+    maxBytes: 256,
+    label: "wrappedEmergencyReleaseKek",
+  });
+  if (wrappedErr) errors.wrappedEmergencyReleaseKek = wrappedErr;
+
+  const ivErr = validateAesGcmIv(body.releaseKekIv, "releaseKekIv");
+  if (ivErr) errors.releaseKekIv = ivErr;
+
+  if (
+    !Number.isInteger(body.releaseKekVaultKeyVersion) ||
+    body.releaseKekVaultKeyVersion < 1
+  ) {
+    errors.releaseKekVaultKeyVersion =
+      "releaseKekVaultKeyVersion must be a positive integer.";
+  }
+
+  if (
+    body.expectedReleaseKekVersion !== undefined &&
+    (!Number.isInteger(body.expectedReleaseKekVersion) ||
+      body.expectedReleaseKekVersion < 0)
+  ) {
+    errors.expectedReleaseKekVersion =
+      "expectedReleaseKekVersion must be a non-negative integer.";
+  }
+
+  return errors;
+}
+
+export function validateMigrationPrepareBody(body) {
+  const errors = {};
+  if (
+    body.expectedAssetVersion !== undefined &&
+    (!Number.isInteger(body.expectedAssetVersion) ||
+      body.expectedAssetVersion < 1)
+  ) {
+    errors.expectedAssetVersion =
+      "expectedAssetVersion must be a positive integer.";
+  }
+  return errors;
+}
+
+export function validateMigrationCommitBody(body) {
+  const errors = {};
+  if (!isValidHexToken(body.migrationToken)) {
+    errors.migrationToken = "A valid server migrationToken is required.";
+  }
+  if (
+    !Number.isInteger(body.expectedAssetVersion) ||
+    body.expectedAssetVersion < 1
+  ) {
+    errors.expectedAssetVersion =
+      "expectedAssetVersion must be a positive integer.";
+  }
+  validateAssetCipherFields(
+    {
+      ...body,
+      keyFormatVersion: 2,
+      encryptionVersion: 2,
+    },
+    errors,
+    { requireDekEnvelopeOnV2: true }
+  );
+
+  if (body.emergencyGrant !== undefined && body.emergencyGrant !== null) {
+    const g = body.emergencyGrant;
+    if (typeof g !== "object") {
+      errors.emergencyGrant = "emergencyGrant must be an object.";
+    } else {
+      const gWrapErr = validateBase64Ciphertext(g.wrappedAssetDek, {
+        minBytes: MIN_WRAPPED_KEY_BYTE_LENGTH,
+        maxBytes: 256,
+        label: "emergencyGrant.wrappedAssetDek",
+      });
+      if (gWrapErr) errors.emergencyGrant = gWrapErr;
+      const gIvErr = validateAesGcmIv(g.wrappingIV, "emergencyGrant.wrappingIV");
+      if (gIvErr) errors.emergencyGrant = gIvErr;
+      if (!Number.isInteger(g.releaseKekVersion) || g.releaseKekVersion < 1) {
+        errors.emergencyGrant = "emergencyGrant.releaseKekVersion must be >= 1.";
+      }
+      if (!Number.isInteger(g.policyVersion) || g.policyVersion < 1) {
+        errors.emergencyGrant = "emergencyGrant.policyVersion must be >= 1.";
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateMigrationConfirmBody(body) {
+  const errors = {};
+  if (!isValidHexToken(body.migrationToken)) {
+    errors.migrationToken = "A valid migrationToken is required.";
+  }
   return errors;
 }

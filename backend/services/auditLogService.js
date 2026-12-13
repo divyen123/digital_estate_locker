@@ -15,6 +15,7 @@ export async function recordPhase5AuditEvent({
   targetShareSetId = null,
   targetMissedCheckInId = null,
   targetReviewId = null,
+  targetEmergencyRequestId = null,
   outcome = "success",
   details = "",
 }) {
@@ -28,6 +29,7 @@ export async function recordPhase5AuditEvent({
     targetShareSetId,
     targetMissedCheckInId,
     targetReviewId,
+    targetEmergencyRequestId,
     outcome,
     details: String(details || "").slice(0, 300),
   });
